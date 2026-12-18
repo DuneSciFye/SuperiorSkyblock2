@@ -298,6 +298,7 @@ COMMAND_DESCRIPTION_EXPEL: יאהמ רקבמ שרגל.
 COMMAND_DESCRIPTION_FLY: יאב הפועת בצמ ףילחהל.
 COMMAND_DESCRIPTION_HELP: תודוקפה לכ תמישר.
 COMMAND_DESCRIPTION_INVITE: ךלש יאה לא ןקחש ןימזהל.
+COMMAND_DESCRIPTION_ISLANDS: 'List all of your islands.'
 COMMAND_DESCRIPTION_KICK: יאהמ ןקחש ףיעהל.
 COMMAND_DESCRIPTION_LANG: ךלש הפשה תא ףילחהל.
 COMMAND_DESCRIPTION_LEAVE: יאה תא בוזעל.
@@ -322,6 +323,7 @@ COMMAND_DESCRIPTION_SET_ROLE: יאב ןקחש לש הגרד תונשל.
 COMMAND_DESCRIPTION_SET_TELEPORT: יאה לש רוגישה םוקמ תא תונשל.
 COMMAND_DESCRIPTION_SET_WARP: יאב שדח םוקימ רוציל.
 COMMAND_DESCRIPTION_SHOW: יאה לע עדימ גיצהל.
+COMMAND_DESCRIPTION_SWITCH: 'Switch your active island.'
 COMMAND_DESCRIPTION_TEAM: יאה לש םינקחשה לש עדימ גיצהל.
 COMMAND_DESCRIPTION_TEAM_CHAT: יתצובק טא'צ בצמ ףילחהל.
 COMMAND_DESCRIPTION_TELEPORT: יאה לא רגתשהל.
@@ -485,6 +487,9 @@ INVALID_WORLD: '&c&lError | &7Invalid world {0}.'
 INVITE_ANNOUNCEMENT: '&e&lיא | &7יאה לא {1} תא ןימזה {0}.'
 INVITE_BANNED_PLAYER: '&c&lהאיגש | &7הנמזה לבקל לוכי אל ןכלו יאה ןמ קחרומ הזה ןקחשה.'
 INVITE_TO_FULL_ISLAND: '&c&lהאיגש | &7ךלש יאל םישנא דוע ןימזהל לוכי אל התא.'
+ISLANDS_LIST_HEADER: '&e&lIsland | &7You are part of {0} island(s):'
+ISLANDS_LIST_LINE: '&7 {0}. &f{1} &8({2})'
+ISLANDS_LIST_LINE_ACTIVE: '&7 {0}. &a{1} &8({2}) &a[Active]'
 ISLAND_ALREADY_CLOSED: '&c&lError | &7The island is already closed to the public.'
 ISLAND_ALREADY_EXIST: '&c&lהאיגש | &7םייק רבכ {0} םשה םע יא.'
 ISLAND_ALREADY_IGNORED: '&c&lError | &7The island is already ignored from top islands.'
@@ -578,6 +583,7 @@ ISLAND_INFO_ROLES: |-
   {1}
 ISLAND_INFO_VISITORS_COUNT: '&e&lIsland | &7Visitors Count: {0} ({1} unique visitors)'
 ISLAND_INFO_WORTH: '&e&lיא | &7יווש: {0}'
+ISLAND_LIMIT_REACHED: '&c&lError | &7You can only own up to {0} islands.'
 ISLAND_NAME_NONE: None
 ISLAND_OPENED: '&e&lיא | &7החלצהב רוביצל חתפנ יאה.'
 ISLAND_OWNER_NONE: None
@@ -593,6 +599,8 @@ ISLAND_PREVIEW_START: |-
   &e&lPreview | &7You cannot leave the area of the island, otherwise the preview mode will be cancelled automatically.
 ISLAND_PROTECTED: '&c&lהאיגש | &7ןגומ הזה יאה.'
 ISLAND_PROTECTED_OPPED: '&7&oYou can bypass this restriction by using "/is admin bypass".'
+ISLAND_SWITCHED: '&e&lIsland | &7You switched to the island {0}.'
+ISLAND_SWITCH_INVALID: '&c&lError | &7You are not part of an island called {0}.'
 ISLAND_TEAM_STATUS_FOOTER: ''
 ISLAND_TEAM_STATUS_HEADER: '&e&lיא | &7 לש יאה לש םינקחשה {0} &8[&e{1}&8/&e{2}&8]&7:'
 ISLAND_TEAM_STATUS_OFFLINE: '&c(קתונמ)'

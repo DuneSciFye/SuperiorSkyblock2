@@ -594,6 +594,16 @@ public class SettingsManagerImpl extends Manager implements SettingsManager {
     }
 
     @Override
+    public int getMaxIslandsPerPlayer() {
+        return this.global.getMaxIslandsPerPlayer();
+    }
+
+    @Override
+    public boolean isAllowJoiningWhileInIsland() {
+        return this.global.isAllowJoiningWhileInIsland();
+    }
+
+    @Override
     public IslandChests getIslandChests() {
         return this.islandChests;
     }

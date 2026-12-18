@@ -12,6 +12,7 @@ import com.bgsoftware.superiorskyblock.api.island.PlayerRole;
 import com.bgsoftware.superiorskyblock.api.menu.view.MenuView;
 import com.bgsoftware.superiorskyblock.api.missions.Mission;
 import com.bgsoftware.superiorskyblock.api.persistence.PersistentDataContainer;
+import com.bgsoftware.superiorskyblock.api.persistence.PersistentDataType;
 import com.bgsoftware.superiorskyblock.api.player.PlayerStatus;
 import com.bgsoftware.superiorskyblock.api.player.algorithm.PlayerTeleportAlgorithm;
 import com.bgsoftware.superiorskyblock.api.player.cache.PlayerCache;
@@ -91,7 +92,11 @@ public class SSuperiorPlayer implements SuperiorPlayer {
 
     private final UUID uuid;
 
-    private Island playerIsland = null;
+    private static final String ACTIVE_ISLAND_KEY = "superior:active-island";
+
+    private final List<Island> islands = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Map<UUID, Integer> islandRoleIds = new ConcurrentHashMap<>();
+    private volatile Island playerIsland = null;
     private String name;
     private String textureValue;
     private WeakReference<PlayerRole> playerRole;
@@ -570,12 +575,132 @@ public class SSuperiorPlayer implements SuperiorPlayer {
     public void setIsland(Island island) {
         Log.debug(Debug.SET_PLAYER_ISLAND, getName(), island == null ? "null" : island.getOwner().getName());
 
-        this.playerIsland = island;
-
-        if (this.playerIsland == null) {
-            setPlayerRoleInternal(null);
+        if (island == null) {
+            Island activeIsland = this.playerIsland;
+            if (activeIsland != null) {
+                removeIsland(activeIsland);
+            } else {
+                setPlayerRoleInternal(null);
+            }
+            return;
         }
 
+        if (!this.islands.contains(island))
+            this.islands.add(island);
+
+        // We do not override the island the player had selected, unless it is the island that was selected before,
+        // or the player has no active island.
+        if (this.playerIsland == null || this.playerIsland == island || isPreferredActiveIsland(island))
+            activateIsland(island, false);
+    }
+
+    @Override
+    public List<Island> getIslands() {
+        return Collections.unmodifiableList(new LinkedList<>(this.islands));
+    }
+
+    @Override
+    public List<Island> getOwnedIslands() {
+        List<Island> ownedIslands = new LinkedList<>();
+        for (Island island : this.islands) {
+            if (equals(island.getOwner()))
+                ownedIslands.add(island);
+        }
+        return Collections.unmodifiableList(ownedIslands);
+    }
+
+    @Override
+    public void setActiveIsland(Island island) {
+        Preconditions.checkNotNull(island, "island parameter cannot be null");
+        Preconditions.checkArgument(this.islands.contains(island), "player is not part of the given island");
+        activateIsland(island, true);
+    }
+
+    @Override
+    public void removeIsland(Island island) {
+        Preconditions.checkNotNull(island, "island parameter cannot be null");
+
+        this.islands.remove(island);
+        this.islandRoleIds.remove(island.getUniqueId());
+
+        if (this.playerIsland != island)
+            return;
+
+        Island nextIsland = null;
+        for (Island otherIsland : this.islands) {
+            // We prefer the islands owned by the player.
+            if (nextIsland == null || (!equals(nextIsland.getOwner()) && equals(otherIsland.getOwner())))
+                nextIsland = otherIsland;
+        }
+
+        if (nextIsland == null) {
+            this.playerIsland = null;
+            setPlayerRoleInternal(null);
+            if (!isPersistentDataContainerEmpty() && persistentDataContainer.remove(ACTIVE_ISLAND_KEY) != null)
+                savePersistentDataContainer();
+        } else {
+            activateIsland(nextIsland, true);
+        }
+    }
+
+    /**
+     * Set the role of the player in a specific island, regardless of the currently active island.
+     */
+    public void setRoleInIsland(Island island, PlayerRole playerRole) {
+        this.islandRoleIds.put(island.getUniqueId(), playerRole.getId());
+
+        if (this.playerIsland == island)
+            setPlayerRoleInternal(playerRole);
+    }
+
+    /**
+     * Get the role of the player in a specific island, regardless of the currently active island.
+     */
+    public PlayerRole getRoleInIsland(Island island) {
+        if (equals(island.getOwner()))
+            return SPlayerRole.lastRole();
+
+        Integer roleId = this.islandRoleIds.get(island.getUniqueId());
+        PlayerRole role = roleId == null ? null : plugin.getRoles().getPlayerRoleFromId(roleId);
+        return role == null ? SPlayerRole.defaultRole() : role;
+    }
+
+    /**
+     * Register the role of the player in an island that was not loaded yet.
+     */
+    public void registerIslandRole(UUID islandUUID, PlayerRole playerRole) {
+        this.islandRoleIds.put(islandUUID, playerRole.getId());
+    }
+
+    private boolean isPreferredActiveIsland(Island island) {
+        if (isPersistentDataContainerEmpty())
+            return false;
+        UUID preferred = getPersistentDataContainer().get(ACTIVE_ISLAND_KEY, PersistentDataType.UUID);
+        return island.getUniqueId().equals(preferred);
+    }
+
+    private void activateIsland(Island island, boolean persist) {
+        this.playerIsland = island;
+
+        PlayerRole role;
+        if (equals(island.getOwner())) {
+            role = SPlayerRole.lastRole();
+        } else {
+            Integer storedRoleId = this.islandRoleIds.get(island.getUniqueId());
+            role = storedRoleId == null ? null : plugin.getRoles().getPlayerRoleFromId(storedRoleId);
+            if (role == null) {
+                PlayerRole currentRole = this.playerRole == null ? null : this.playerRole.get();
+                role = currentRole == null || currentRole == SPlayerRole.guestRole() ? SPlayerRole.defaultRole() : currentRole;
+            }
+        }
+
+        this.islandRoleIds.put(island.getUniqueId(), role.getId());
+        setPlayerRoleInternal(role);
+
+        if (persist) {
+            getPersistentDataContainer().put(ACTIVE_ISLAND_KEY, PersistentDataType.UUID, island.getUniqueId());
+            savePersistentDataContainer();
+        }
     }
 
     @Override
@@ -644,6 +769,9 @@ public class SSuperiorPlayer implements SuperiorPlayer {
         setPlayerRoleInternal(playerRole);
 
         Island island = getIsland();
+        if (island != null)
+            this.islandRoleIds.put(island.getUniqueId(), playerRole.getId());
+
         if (island != null && island.getOwner() != this)
             IslandsDatabaseBridge.saveMemberRole(island, this);
     }

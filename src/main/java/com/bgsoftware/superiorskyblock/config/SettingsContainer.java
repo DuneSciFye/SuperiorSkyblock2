@@ -220,6 +220,8 @@ public class SettingsContainer {
     public final List<String> dangerousCommands;
     public final List<String> disabledHooks;
     public final boolean schematicNameArgument;
+    public final int maxIslandsPerPlayer;
+    public final boolean allowJoiningWhileInIsland;
     public final String islandChestTitle;
     public final int islandChestsDefaultPage;
     public final int islandChestsDefaultSize;
@@ -563,6 +565,8 @@ public class SettingsContainer {
         disabledHooks = Collections.unmodifiableList(config.getStringList("disabled-hooks")
                 .stream().map(str -> str.toLowerCase(Locale.ENGLISH)).collect(Collectors.toList()));
         schematicNameArgument = config.getBoolean("schematic-name-argument", true);
+        maxIslandsPerPlayer = config.getInt("max-islands-per-player", 1);
+        allowJoiningWhileInIsland = config.getBoolean("allow-joining-while-in-island", true);
         islandChestTitle = Formatters.COLOR_FORMATTER.format(config.getString("island-chests.chest-title", "&4Island Chest"));
         islandChestsDefaultPage = config.getInt("island-chests.default-pages", 0);
         islandChestsDefaultSize = Math.min(6, Math.max(1, config.getInt("island-chests.default-size", 3)));

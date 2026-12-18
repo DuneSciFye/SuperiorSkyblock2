@@ -34,6 +34,7 @@ public class PlayerCommandsMap extends CommandsMap {
         registerCommand(new CmdFly());
         registerCommand(new CmdHelp());
         registerCommand(new CmdInvite());
+        registerCommand(new CmdIslands());
         registerCommand(new CmdKick());
         registerCommand(new CmdLang());
         registerCommand(new CmdLeave());
@@ -55,6 +56,7 @@ public class PlayerCommandsMap extends CommandsMap {
         registerCommand(new CmdSettings());
         registerCommand(new CmdSetWarp());
         registerCommand(new CmdShow());
+        registerCommand(new CmdSwitch());
         registerCommand(new CmdTeam());
         registerCommand(new CmdTeamChat());
         registerCommand(new CmdTeleport());

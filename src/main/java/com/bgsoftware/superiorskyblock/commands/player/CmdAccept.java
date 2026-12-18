@@ -68,7 +68,18 @@ public class CmdAccept implements ISuperiorCommand {
             targetPlayer = null;
         } else {
             targetPlayer = plugin.getPlayers().getSuperiorPlayer(args[1]);
-            island = targetPlayer == null ? plugin.getGrid().getIsland(args[1]) : targetPlayer.getIsland();
+            if (targetPlayer == null) {
+                island = plugin.getGrid().getIsland(args[1]);
+            } else {
+                // The inviter may have multiple islands, so we look for the one that invited the player.
+                island = targetPlayer.getIsland();
+                for (Island targetIsland : targetPlayer.getIslands()) {
+                    if (targetIsland.isInvited(superiorPlayer)) {
+                        island = targetIsland;
+                        break;
+                    }
+                }
+            }
         }
 
         if (island == null || !island.isInvited(superiorPlayer)) {
@@ -76,7 +87,7 @@ public class CmdAccept implements ISuperiorCommand {
             return;
         }
 
-        if (superiorPlayer.getIsland() != null) {
+        if (superiorPlayer.getIsland() != null && (!plugin.getSettings().isAllowJoiningWhileInIsland() || island.isMember(superiorPlayer))) {
             Message.JOIN_WHILE_IN_ISLAND.send(superiorPlayer);
             return;
         }

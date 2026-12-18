@@ -96,6 +96,8 @@ permissions:
             description: List of all commands.
           superior.island.invite:
             description: Invite a player to your island.
+          superior.island.islands:
+            description: List all of your islands.
           superior.island.kick:
             description: Kick a player from your island.
           superior.island.lang:
@@ -149,6 +151,8 @@ permissions:
             description: Get information about an island.
           superior.island.stacker.*:
             description: Gives the ability to stack blocks.
+          superior.island.switch:
+            description: Switch your active island.
           superior.island.team:
             description: Get information about island members status.
           superior.island.teamchat:

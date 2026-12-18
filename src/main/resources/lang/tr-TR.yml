@@ -359,6 +359,7 @@ COMMAND_DESCRIPTION_EXPEL: Adandan bir ziyaretçiyi kov.
 COMMAND_DESCRIPTION_FLY: Ada uçuşunu aç/kapat.
 COMMAND_DESCRIPTION_HELP: Tüm komutların listesi.
 COMMAND_DESCRIPTION_INVITE: Adana bir oyuncuyu davet et.
+COMMAND_DESCRIPTION_ISLANDS: 'List all of your islands.'
 COMMAND_DESCRIPTION_KICK: Adandan bir oyuncuyu at.
 COMMAND_DESCRIPTION_LANG: Kişisel dilini değiştir.
 COMMAND_DESCRIPTION_LEAVE: Adandan ayrıl.
@@ -383,6 +384,7 @@ COMMAND_DESCRIPTION_SET_ROLE: Adandaki bir oyuncunun rolünü değiştir.
 COMMAND_DESCRIPTION_SET_TELEPORT: Adanın ışınlanma konumunu değiştir.
 COMMAND_DESCRIPTION_SET_WARP: Yeni bir ada ışınlanması oluştur.
 COMMAND_DESCRIPTION_SHOW: Bir ada hakkında bilgi al.
+COMMAND_DESCRIPTION_SWITCH: 'Switch your active island.'
 COMMAND_DESCRIPTION_TEAM: Ada üyelerinin durumu hakkında bilgi al.
 COMMAND_DESCRIPTION_TEAM_CHAT: Takım sohbet modunu aç/kapat.
 COMMAND_DESCRIPTION_TELEPORT: Adana ışınlan.
@@ -553,6 +555,9 @@ INVALID_WORLD: '&c&lHata | &7Geçersiz dünya {0}.'
 INVITE_ANNOUNCEMENT: '&e&lAda | &7{0}, {1}''i adaya davet etti.'
 INVITE_BANNED_PLAYER: '&c&lHata | &7Bu oyuncu adadan yasaklandı ve davet edilemez.'
 INVITE_TO_FULL_ISLAND: '&c&lHata | &7Adana daha fazla üye davet edemezsin.'
+ISLANDS_LIST_HEADER: '&e&lIsland | &7You are part of {0} island(s):'
+ISLANDS_LIST_LINE: '&7 {0}. &f{1} &8({2})'
+ISLANDS_LIST_LINE_ACTIVE: '&7 {0}. &a{1} &8({2}) &a[Active]'
 ISLAND_ALREADY_CLOSED: '&c&lHata | &7Ada zaten halka kapalı.'
 ISLAND_ALREADY_EXIST: '&c&lHata | &7Bu adla bir ada zaten var.'
 ISLAND_ALREADY_IGNORED: '&c&lError | &7The island is already ignored from top islands.'
@@ -649,6 +654,7 @@ ISLAND_INFO_ROLES: |-
   {1}
 ISLAND_INFO_VISITORS_COUNT: '&e&lAda | &7Ziyaretçi Sayısı: {0} ({1} unique visitors)'
 ISLAND_INFO_WORTH: '&e&lAda | &7Değer: {0}'
+ISLAND_LIMIT_REACHED: '&c&lError | &7You can only own up to {0} islands.'
 ISLAND_NAME_NONE: None
 ISLAND_OPENED: '&e&lAda | &7Ada başarıyla halka açıldı.'
 ISLAND_OWNER_NONE: None
@@ -666,6 +672,8 @@ ISLAND_PREVIEW_START: |-
 ISLAND_PROTECTED: '&c&lHata | &7Bu ada korumalı.'
 ISLAND_PROTECTED_OPPED: '&7&o"/is admin bypass" komutunu kullanarak bu kısıtlamayı
   atlayabilirsin.'
+ISLAND_SWITCHED: '&e&lIsland | &7You switched to the island {0}.'
+ISLAND_SWITCH_INVALID: '&c&lError | &7You are not part of an island called {0}.'
 ISLAND_TEAM_STATUS_FOOTER: ''
 ISLAND_TEAM_STATUS_HEADER: '&e&lAda | &7{0}''ın Adası Üyeleri &8[&e{1}&8/&e{2}&8]&7:'
 ISLAND_TEAM_STATUS_OFFLINE: '&c(Çevrimdışı)'

@@ -12,6 +12,8 @@ import com.bgsoftware.superiorskyblock.api.world.Dimension;
 import com.bgsoftware.superiorskyblock.api.world.WorldInfo;
 import com.bgsoftware.superiorskyblock.api.wrappers.BlockPosition;
 import com.bgsoftware.superiorskyblock.api.wrappers.SuperiorPlayer;
+import com.bgsoftware.superiorskyblock.core.database.bridge.IslandsDatabaseBridge;
+import com.bgsoftware.superiorskyblock.player.SSuperiorPlayer;
 import com.bgsoftware.superiorskyblock.core.ChunkPosition;
 import com.bgsoftware.superiorskyblock.core.EnumHelper;
 import com.bgsoftware.superiorskyblock.core.ObjectsPools;
@@ -214,12 +216,26 @@ public class IslandUtils {
 
     public static PlayerRole getPlayerRole(Island island, SuperiorPlayer superiorPlayer) {
         if (island.isMember(superiorPlayer)) {
-            return superiorPlayer.getPlayerRole();
+            // A player can have a different role in each one of their islands.
+            return superiorPlayer instanceof SSuperiorPlayer ?
+                    ((SSuperiorPlayer) superiorPlayer).getRoleInIsland(island) : superiorPlayer.getPlayerRole();
         } else if (island.isCoop(superiorPlayer)) {
             return SPlayerRole.coopRole();
         } else {
             return SPlayerRole.guestRole();
         }
+    }
+
+    public static void setPlayerRoleInIsland(Island island, SuperiorPlayer superiorPlayer, PlayerRole playerRole) {
+        if (!(superiorPlayer instanceof SSuperiorPlayer)) {
+            superiorPlayer.setPlayerRole(playerRole);
+            return;
+        }
+
+        ((SSuperiorPlayer) superiorPlayer).setRoleInIsland(island, playerRole);
+
+        if (!superiorPlayer.equals(island.getOwner()))
+            IslandsDatabaseBridge.saveMemberRole(island, superiorPlayer, playerRole);
     }
 
     public static boolean checkTransferRestrictions(SuperiorPlayer superiorPlayer, Island island, SuperiorPlayer targetPlayer) {
@@ -256,7 +272,7 @@ public class IslandUtils {
             return false;
         }
 
-        if (!targetPlayer.getPlayerRole().isLessThan(superiorPlayer.getPlayerRole())) {
+        if (!getPlayerRole(island, targetPlayer).isLessThan(getPlayerRole(island, superiorPlayer))) {
             Message.KICK_PLAYERS_WITH_LOWER_ROLE.send(superiorPlayer);
             return false;
         }
@@ -296,7 +312,7 @@ public class IslandUtils {
     public static boolean checkBanRestrictions(SuperiorPlayer superiorPlayer, Island island, SuperiorPlayer targetPlayer) {
         Island playerIsland = superiorPlayer.getIsland();
         if (playerIsland != null && playerIsland.isMember(targetPlayer) &&
-                !targetPlayer.getPlayerRole().isLessThan(superiorPlayer.getPlayerRole())) {
+                !getPlayerRole(playerIsland, targetPlayer).isLessThan(getPlayerRole(playerIsland, superiorPlayer))) {
             Message.BAN_PLAYERS_WITH_LOWER_ROLE.send(superiorPlayer);
             return false;
         }
@@ -371,6 +387,47 @@ public class IslandUtils {
 
     public static List<Biome> getDefaultWorldBiomes() {
         return new SequentialListBuilder<Biome>().build(DEFAULT_WORLD_BIOMES.values());
+    }
+
+
+    private static final String MAX_ISLANDS_PERMISSION_PREFIX = "superior.island.max.";
+
+    /**
+     * Get the maximum amount of islands the player can own.
+     * It is the highest value between the config option and the permissions of the player,
+     * in the format of {@code superior.island.max.<amount>}. {@code superior.island.max.*} means unlimited islands.
+     *
+     * @return The maximum amount of islands, or a negative number for unlimited islands.
+     */
+    public static int getMaxOwnedIslands(SuperiorPlayer superiorPlayer) {
+        int max = plugin.getSettings().getMaxIslandsPerPlayer();
+
+        if (max < 0)
+            return -1;
+
+        org.bukkit.entity.Player player = superiorPlayer.asPlayer();
+        if (player == null)
+            return max;
+
+        for (org.bukkit.permissions.PermissionAttachmentInfo info : player.getEffectivePermissions()) {
+            if (!info.getValue())
+                continue;
+
+            String permission = info.getPermission().toLowerCase(java.util.Locale.ENGLISH);
+            if (!permission.startsWith(MAX_ISLANDS_PERMISSION_PREFIX))
+                continue;
+
+            String value = permission.substring(MAX_ISLANDS_PERMISSION_PREFIX.length());
+            if (value.equals("*"))
+                return -1;
+
+            try {
+                max = Math.max(max, Integer.parseInt(value));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        return max;
     }
 
 }

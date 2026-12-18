@@ -8,6 +8,7 @@ import com.bgsoftware.superiorskyblock.commands.CommandTabCompletes;
 import com.bgsoftware.superiorskyblock.commands.IAdminPlayerCommand;
 import com.bgsoftware.superiorskyblock.core.events.plugin.PluginEventsFactory;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.island.upgrade.IslandUpgradeConstants;
 import org.bukkit.command.CommandSender;
 
@@ -65,7 +66,7 @@ public class CmdAdminDemote implements IAdminPlayerCommand {
             return;
         }
 
-        PlayerRole currentRole = targetPlayer.getPlayerRole();
+        PlayerRole currentRole = IslandUtils.getPlayerRole(island, targetPlayer);
 
         if (currentRole.isLastRole()) {
             Message.DEMOTE_LEADER.send(sender);
@@ -88,10 +89,10 @@ public class CmdAdminDemote implements IAdminPlayerCommand {
         if (!PluginEventsFactory.callPlayerChangeRoleEvent(targetPlayer, previousRole))
             return;
 
-        targetPlayer.setPlayerRole(previousRole);
+        IslandUtils.setPlayerRoleInIsland(island, targetPlayer, previousRole);
 
-        Message.DEMOTED_MEMBER.send(sender, targetPlayer.getName(), targetPlayer.getPlayerRole());
-        Message.GOT_DEMOTED.send(targetPlayer, targetPlayer.getPlayerRole());
+        Message.DEMOTED_MEMBER.send(sender, targetPlayer.getName(), IslandUtils.getPlayerRole(island, targetPlayer));
+        Message.GOT_DEMOTED.send(targetPlayer, IslandUtils.getPlayerRole(island, targetPlayer));
     }
 
     @Override

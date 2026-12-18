@@ -58,12 +58,16 @@ public class IslandsDatabaseBridge {
     }
 
     public static void addMember(Island island, SuperiorPlayer superiorPlayer, long addTime) {
+        addMember(island, superiorPlayer, superiorPlayer.getPlayerRole(), addTime);
+    }
+
+    public static void addMember(Island island, SuperiorPlayer superiorPlayer, PlayerRole playerRole, long addTime) {
         runOperationIfRunning(island.getDatabaseBridge(), databaseBridge -> {
             try (ObjectsPools.Batch<DBColumn> pool = ObjectsPools.DB_COLUMN_BATCH.obtain()) {
                 databaseBridge.insertObject("islands_members",
                         pool.obtain().withNameAndValue("island", island.getUniqueId().toString()),
                         pool.obtain().withNameAndValue("player", superiorPlayer.getUniqueId().toString()),
-                        pool.obtain().withNameAndValue("role", superiorPlayer.getPlayerRole().getId()),
+                        pool.obtain().withNameAndValue("role", playerRole.getId()),
                         pool.obtain().withNameAndValue("join_time", addTime)
                 );
             }
@@ -80,11 +84,15 @@ public class IslandsDatabaseBridge {
     }
 
     public static void saveMemberRole(Island island, SuperiorPlayer superiorPlayer) {
+        saveMemberRole(island, superiorPlayer, superiorPlayer.getPlayerRole());
+    }
+
+    public static void saveMemberRole(Island island, SuperiorPlayer superiorPlayer, PlayerRole playerRole) {
         runOperationIfRunning(island.getDatabaseBridge(), databaseBridge -> {
             try (ObjectsPools.Batch<DBColumn> pool = ObjectsPools.DB_COLUMN_BATCH.obtain()) {
                 databaseBridge.updateObject("islands_members",
                         createFilter(pool, "island", island, pool.obtain().withNameAndValue("player", superiorPlayer.getUniqueId().toString())),
-                        pool.obtain().withNameAndValue("role", superiorPlayer.getPlayerRole().getId())
+                        pool.obtain().withNameAndValue("role", playerRole.getId())
                 );
             }
         });

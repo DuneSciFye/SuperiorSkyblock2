@@ -8,6 +8,7 @@ import com.bgsoftware.superiorskyblock.commands.CommandTabCompletes;
 import com.bgsoftware.superiorskyblock.commands.IAdminPlayerCommand;
 import com.bgsoftware.superiorskyblock.core.events.plugin.PluginEventsFactory;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import org.bukkit.command.CommandSender;
 
 import java.util.Collections;
@@ -69,7 +70,7 @@ public class CmdAdminPromote implements IAdminPlayerCommand {
             return;
         }
 
-        PlayerRole currentRole = targetPlayer.getPlayerRole();
+        PlayerRole currentRole = IslandUtils.getPlayerRole(island, targetPlayer);
 
         if (currentRole.isLastRole()) {
             Message.LAST_ROLE_PROMOTE.send(sender);
@@ -94,10 +95,10 @@ public class CmdAdminPromote implements IAdminPlayerCommand {
         if (!PluginEventsFactory.callPlayerChangeRoleEvent(targetPlayer, nextRole))
             return;
 
-        targetPlayer.setPlayerRole(nextRole);
+        IslandUtils.setPlayerRoleInIsland(island, targetPlayer, nextRole);
 
-        Message.PROMOTED_MEMBER.send(sender, targetPlayer.getName(), targetPlayer.getPlayerRole());
-        Message.GOT_PROMOTED.send(targetPlayer, targetPlayer.getPlayerRole());
+        Message.PROMOTED_MEMBER.send(sender, targetPlayer.getName(), IslandUtils.getPlayerRole(island, targetPlayer));
+        Message.GOT_PROMOTED.send(targetPlayer, IslandUtils.getPlayerRole(island, targetPlayer));
     }
 
     @Override

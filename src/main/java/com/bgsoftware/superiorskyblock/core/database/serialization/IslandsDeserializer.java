@@ -21,6 +21,7 @@ import com.bgsoftware.superiorskyblock.core.formatting.Formatters;
 import com.bgsoftware.superiorskyblock.core.key.Keys;
 import com.bgsoftware.superiorskyblock.core.logging.Log;
 import com.bgsoftware.superiorskyblock.core.serialization.Serializers;
+import com.bgsoftware.superiorskyblock.player.SSuperiorPlayer;
 import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.island.bank.SBankTransaction;
 import com.bgsoftware.superiorskyblock.island.builder.IslandBuilderImpl;
@@ -79,7 +80,11 @@ public class IslandsDeserializer {
             PlayerRole playerRole = members.getInt("role").map(SPlayerRole::fromId)
                     .orElse(SPlayerRole.defaultRole());
 
-            superiorPlayer.setPlayerRole(playerRole);
+            // The role is registered for this specific island, as the player may be part of multiple islands.
+            if (superiorPlayer instanceof SSuperiorPlayer)
+                ((SSuperiorPlayer) superiorPlayer).registerIslandRole(uuid.get(), playerRole);
+            else
+                superiorPlayer.setPlayerRole(playerRole);
             builder.addIslandMember(superiorPlayer);
         });
     }

@@ -69,6 +69,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,6 +83,7 @@ public class GridManagerImpl extends Manager implements GridManager {
     private static final Function<Island, UUID> ISLAND_OWNERS_MAPPER = island -> island.getOwner().getUniqueId();
 
     private final Set<UUID> pendingCreationTasks = Sets.newHashSet();
+    private final Map<UUID, List<Island>> islandsBeforeCreation = new java.util.concurrent.ConcurrentHashMap<>();
     private final Set<UUID> customWorlds = Sets.newHashSet();
 
     private final LazyReference<DragonBattleService> dragonBattleService = new LazyReference<DragonBattleService>() {
@@ -245,6 +247,9 @@ public class GridManagerImpl extends Manager implements GridManager {
 
         Preconditions.checkArgument(schematic != null, "Cannot create an island with an invalid schematic.");
 
+        // Players can own multiple islands, so we remember the islands they had before creating a new one.
+        islandsBeforeCreation.put(builder.owner.getUniqueId(), builder.owner.getIslands());
+
         try {
             if (!Bukkit.isPrimaryThread()) {
                 BukkitExecutor.sync(() -> createIslandInternalAsync(builder, biome, offset, schematic, spawnOffset, spawnYaw, spawnPitch));
@@ -254,8 +259,19 @@ public class GridManagerImpl extends Manager implements GridManager {
         } catch (Throwable error) {
             Log.entering("ENTER", builder.owner.getName(), builder.islandType, biome, offset);
             Log.error(error, "An unexpected error occurred while creating an island:");
-            builder.owner.setIsland(null);
+            rollbackIslandCreation(builder.owner);
             Message.CREATE_ISLAND_FAILURE.send(builder.owner);
+        }
+    }
+
+    private void rollbackIslandCreation(SuperiorPlayer owner) {
+        List<Island> previousIslands = islandsBeforeCreation.remove(owner.getUniqueId());
+        if (previousIslands == null)
+            return;
+
+        for (Island island : owner.getIslands()) {
+            if (!previousIslands.contains(island))
+                owner.removeIsland(island);
         }
     }
 
@@ -270,8 +286,10 @@ public class GridManagerImpl extends Manager implements GridManager {
         // Removing any active previews for the player.
         boolean updateGameMode = this.islandPreviews.endIslandPreview(builder.owner) != null;
 
-        if (!PluginEventsFactory.callPreIslandCreateEvent(builder.owner, builder.islandName))
+        if (!PluginEventsFactory.callPreIslandCreateEvent(builder.owner, builder.islandName)) {
+            islandsBeforeCreation.remove(builder.owner.getUniqueId());
             return;
+        }
 
         builder.setUniqueId(generateIslandUUID());
 
@@ -303,7 +321,7 @@ public class GridManagerImpl extends Manager implements GridManager {
             if (error != null)
                 Log.error(error, "An unexpected error occurred while creating an island:");
 
-            builder.owner.setIsland(null);
+            rollbackIslandCreation(builder.owner);
 
             Message.CREATE_ISLAND_FAILURE.send(builder.owner);
         }, BukkitExecutor.SYNC_EXECUTOR);
@@ -315,12 +333,12 @@ public class GridManagerImpl extends Manager implements GridManager {
                                                        IslandCreationAlgorithm.IslandCreationResult islandCreationResult) {
         switch (islandCreationResult.getStatus()) {
             case NAME_OCCUPIED:
-                builder.owner.setIsland(null);
+                rollbackIslandCreation(builder.owner);
                 Message.ISLAND_ALREADY_EXIST.send(builder.owner);
                 Log.debugResult(Debug.CREATE_ISLAND, "Creation Callback", "Island already exists");
                 return;
             case EVENT_CANCELLED:
-                builder.owner.setIsland(null);
+                rollbackIslandCreation(builder.owner);
                 Log.debugResult(Debug.CREATE_ISLAND, "Creation Callback", "Island creation event was cancelled");
                 return;
             case SUCCESS:
@@ -342,6 +360,10 @@ public class GridManagerImpl extends Manager implements GridManager {
 
         this.islandsContainer.addIsland(island);
         setLastIslandPosition(SBlockPosition.of(islandLocation));
+
+        // The newly created island becomes the active island of its owner.
+        islandsBeforeCreation.remove(builder.owner.getUniqueId());
+        builder.owner.setActiveIsland(island);
 
         Dimension defaultDimension = plugin.getSettings().getWorlds().getDefaultWorldDimension();
 

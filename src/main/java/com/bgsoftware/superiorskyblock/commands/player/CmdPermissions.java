@@ -1,5 +1,6 @@
 package com.bgsoftware.superiorskyblock.commands.player;
 
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.SuperiorSkyblockPlugin;
 import com.bgsoftware.superiorskyblock.api.island.Island;
 import com.bgsoftware.superiorskyblock.api.island.IslandPrivilege;
@@ -86,7 +87,7 @@ public class CmdPermissions implements IPermissibleCommand {
                 return;
             }
 
-            if (island.isMember(targetPlayer) && !superiorPlayer.getPlayerRole().isHigherThan(targetPlayer.getPlayerRole())) {
+            if (island.isMember(targetPlayer) && !superiorPlayer.getPlayerRole().isHigherThan(IslandUtils.getPlayerRole(island, targetPlayer))) {
                 Message.CHANGE_PERMISSION_FOR_HIGHER_ROLE.send(superiorPlayer);
                 return;
             }

@@ -10,6 +10,7 @@ import com.bgsoftware.superiorskyblock.commands.IPermissibleCommand;
 import com.bgsoftware.superiorskyblock.commands.arguments.CommandArguments;
 import com.bgsoftware.superiorskyblock.core.events.plugin.PluginEventsFactory;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.island.privilege.IslandPrivileges;
 import com.bgsoftware.superiorskyblock.island.upgrade.IslandUpgradeConstants;
 
@@ -75,12 +76,12 @@ public class CmdDemote implements IPermissibleCommand {
             return;
         }
 
-        if (!targetPlayer.getPlayerRole().isLessThan(superiorPlayer.getPlayerRole())) {
+        if (!IslandUtils.getPlayerRole(island, targetPlayer).isLessThan(superiorPlayer.getPlayerRole())) {
             Message.DEMOTE_PLAYERS_WITH_LOWER_ROLE.send(superiorPlayer);
             return;
         }
 
-        PlayerRole previousRole = targetPlayer.getPlayerRole();
+        PlayerRole previousRole = IslandUtils.getPlayerRole(island, targetPlayer);
         int roleLimit;
 
         do {
@@ -96,17 +97,17 @@ public class CmdDemote implements IPermissibleCommand {
         if (!PluginEventsFactory.callPlayerChangeRoleEvent(targetPlayer, previousRole))
             return;
 
-        targetPlayer.setPlayerRole(previousRole);
+        IslandUtils.setPlayerRoleInIsland(island, targetPlayer, previousRole);
 
-        Message.DEMOTED_MEMBER.send(superiorPlayer, targetPlayer.getName(), targetPlayer.getPlayerRole());
-        Message.GOT_DEMOTED.send(targetPlayer, targetPlayer.getPlayerRole());
+        Message.DEMOTED_MEMBER.send(superiorPlayer, targetPlayer.getName(), IslandUtils.getPlayerRole(island, targetPlayer));
+        Message.GOT_DEMOTED.send(targetPlayer, IslandUtils.getPlayerRole(island, targetPlayer));
     }
 
     @Override
     public List<String> tabComplete(SuperiorSkyblockPlugin plugin, SuperiorPlayer superiorPlayer, Island island, String[] args) {
         return args.length == 2 ? CommandTabCompletes.getIslandMembers(island, args[1], islandMember ->
-                islandMember.getPlayerRole().isLessThan(superiorPlayer.getPlayerRole()) &&
-                        islandMember.getPlayerRole().getPreviousRole() != null) : Collections.emptyList();
+                IslandUtils.getPlayerRole(island, islandMember).isLessThan(superiorPlayer.getPlayerRole()) &&
+                        IslandUtils.getPlayerRole(island, islandMember).getPreviousRole() != null) : Collections.emptyList();
     }
 
 }

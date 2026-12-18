@@ -250,6 +250,26 @@ public class DelegateSuperiorPlayer implements SuperiorPlayer {
     }
 
     @Override
+    public List<Island> getIslands() {
+        return this.handle.getIslands();
+    }
+
+    @Override
+    public List<Island> getOwnedIslands() {
+        return this.handle.getOwnedIslands();
+    }
+
+    @Override
+    public void setActiveIsland(Island island) {
+        this.handle.setActiveIsland(island);
+    }
+
+    @Override
+    public void removeIsland(Island island) {
+        this.handle.removeIsland(island);
+    }
+
+    @Override
     public boolean hasIsland() {
         return this.handle.hasIsland();
     }

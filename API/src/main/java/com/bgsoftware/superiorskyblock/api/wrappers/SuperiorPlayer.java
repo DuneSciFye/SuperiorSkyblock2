@@ -321,19 +321,53 @@ public interface SuperiorPlayer extends IMissionsHolder, IPersistentDataHolder, 
     void setIslandLeader(SuperiorPlayer islandLeader);
 
     /**
-     * Get the island of the player.
+     * Get the active island of the player.
+     * If the player is part of multiple islands, this is the island that is currently selected.
+     * See {@link #getIslands()} for all the islands of the player.
      */
     @Nullable
     Island getIsland();
 
     /**
-     * Set the island of the player.
+     * Set the active island of the player, and add it to the islands of the player if it is not there yet.
+     * If null is provided, the active island is removed from the islands of the player, and another island
+     * of the player (if there is any) becomes the active one.
      * !Can cause issues if not used properly!
      *
      * @param island The island to set the player to.
      * @throws IllegalArgumentException if island doesn't contain player as a member.
      */
     void setIsland(Island island);
+
+    /**
+     * Get all the islands the player is part of (either as an owner or as a member).
+     * The active island, {@link #getIsland()}, is always included if it exists.
+     */
+    List<Island> getIslands();
+
+    /**
+     * Get all the islands the player is the owner of.
+     */
+    List<Island> getOwnedIslands();
+
+    /**
+     * Change the active island of the player.
+     * The player's role is updated to the role of the player in the given island.
+     *
+     * @param island The island to make active. It must be one of {@link #getIslands()}.
+     * @throws IllegalArgumentException if the player is not part of the given island.
+     */
+    void setActiveIsland(Island island);
+
+    /**
+     * Remove an island from the islands of the player, without notifying the island.
+     * If it was the active island, another island of the player becomes the active one.
+     * Do not use this method directly unless you know what you're doing. Instead, use
+     * {@link Island#kickMember(SuperiorPlayer)}.
+     *
+     * @param island The island to remove.
+     */
+    void removeIsland(Island island);
 
     /**
      * Check if this player is a member of an island.

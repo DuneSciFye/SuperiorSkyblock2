@@ -274,6 +274,26 @@ public class SuperiorNPCPlayer implements SuperiorPlayer, ObjectsPool.Releasable
     }
 
     @Override
+    public List<Island> getIslands() {
+        return Collections.emptyList();
+    }
+
+    @Override
+    public List<Island> getOwnedIslands() {
+        return Collections.emptyList();
+    }
+
+    @Override
+    public void setActiveIsland(Island island) {
+        // Do nothing.
+    }
+
+    @Override
+    public void removeIsland(Island island) {
+        // Do nothing.
+    }
+
+    @Override
     public boolean hasIsland() {
         return false;
     }

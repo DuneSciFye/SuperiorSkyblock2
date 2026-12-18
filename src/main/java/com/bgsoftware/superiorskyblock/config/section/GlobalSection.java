@@ -341,6 +341,14 @@ public class GlobalSection extends SettingsContainerHolder {
         return getContainer().schematicNameArgument;
     }
 
+    public int getMaxIslandsPerPlayer() {
+        return getContainer().maxIslandsPerPlayer;
+    }
+
+    public boolean isAllowJoiningWhileInIsland() {
+        return getContainer().allowJoiningWhileInIsland;
+    }
+
     public Map<String, List<String>> getCommandAliases() {
         return getContainer().commandAliases;
     }

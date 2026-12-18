@@ -10,6 +10,7 @@ import com.bgsoftware.superiorskyblock.commands.arguments.CommandArguments;
 import com.bgsoftware.superiorskyblock.core.menu.MenuActions;
 import com.bgsoftware.superiorskyblock.core.menu.view.MenuViewWrapper;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.island.IslandNames;
 import org.bukkit.command.CommandSender;
 
@@ -76,8 +77,21 @@ public class CmdCreate implements ISuperiorCommand {
         SuperiorPlayer superiorPlayer = plugin.getPlayers().getSuperiorPlayer(sender);
 
         if (superiorPlayer.getIsland() != null) {
-            Message.ALREADY_IN_ISLAND.send(superiorPlayer);
-            return;
+            int maxIslands = IslandUtils.getMaxOwnedIslands(superiorPlayer);
+            int ownedIslands = superiorPlayer.getOwnedIslands().size();
+
+            // Players that are only members of other islands can create islands only if joining islands while
+            // being part of one is allowed, and a player that reached a limit of 1 is simply "already in an island".
+            if ((ownedIslands == 0 && !plugin.getSettings().isAllowJoiningWhileInIsland()) ||
+                    (ownedIslands > 0 && maxIslands == 1)) {
+                Message.ALREADY_IN_ISLAND.send(superiorPlayer);
+                return;
+            }
+
+            if (maxIslands >= 0 && ownedIslands >= maxIslands) {
+                Message.ISLAND_LIMIT_REACHED.send(superiorPlayer, maxIslands);
+                return;
+            }
         }
 
         if (plugin.getGrid().hasActiveCreateRequest(superiorPlayer)) {

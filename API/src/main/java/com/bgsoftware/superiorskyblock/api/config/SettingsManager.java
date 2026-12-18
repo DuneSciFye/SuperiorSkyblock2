@@ -617,6 +617,18 @@ public interface SettingsManager {
     boolean isSchematicNameArgument();
 
     /**
+     * The maximum amount of islands a single player can own. A negative value means unlimited islands.
+     * Config-path: max-islands-per-player
+     */
+    int getMaxIslandsPerPlayer();
+
+    /**
+     * Whether players that are already part of an island can accept invitations to other islands.
+     * Config-path: allow-joining-while-in-island
+     */
+    boolean isAllowJoiningWhileInIsland();
+
+    /**
      * All settings related to island-chests.
      * Config path: island-chests
      */

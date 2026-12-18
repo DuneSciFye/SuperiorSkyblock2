@@ -858,6 +858,20 @@ disabled-hooks: [ ]
 # When enabled, people will be able to skip the create menu and create islands directly with the command.
 schematic-name-argument: true
 
+# The maximum amount of islands a single player can own.
+# When a player owns more than one island, /is create makes a new island, and /is switch changes the active island.
+# All of the island commands and menus work on the active island of the player.
+# Set to 1 to keep the default behavior of one island per player. Set to -1 for unlimited islands.
+max-islands-per-player: 1
+
+# Players can get a higher limit with the permission superior.island.max.<amount>, for example superior.island.max.3.
+# The highest value between this option and the player's permissions is used.
+# The permission superior.island.max.* gives unlimited islands.
+
+# Can players that are already part of an island accept invitations to other islands?
+# When enabled, accepting an invitation makes the new island the active island of the player.
+allow-joining-while-in-island: true
+
 # Settings related to the island chest.
 island-chests:
   # The chest title.

@@ -10,6 +10,7 @@ import com.bgsoftware.superiorskyblock.commands.IPermissibleCommand;
 import com.bgsoftware.superiorskyblock.commands.arguments.CommandArguments;
 import com.bgsoftware.superiorskyblock.core.events.plugin.PluginEventsFactory;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.island.privilege.IslandPrivileges;
 import com.bgsoftware.superiorskyblock.island.upgrade.IslandUpgradeConstants;
 
@@ -75,7 +76,7 @@ public class CmdPromote implements IPermissibleCommand {
             return;
         }
 
-        PlayerRole playerRole = targetPlayer.getPlayerRole();
+        PlayerRole playerRole = IslandUtils.getPlayerRole(island, targetPlayer);
 
         if (playerRole.isLastRole()) {
             Message.LAST_ROLE_PROMOTE.send(superiorPlayer);
@@ -109,16 +110,16 @@ public class CmdPromote implements IPermissibleCommand {
         if (!PluginEventsFactory.callPlayerChangeRoleEvent(targetPlayer, nextRole))
             return;
 
-        targetPlayer.setPlayerRole(nextRole);
+        IslandUtils.setPlayerRoleInIsland(island, targetPlayer, nextRole);
 
-        Message.PROMOTED_MEMBER.send(superiorPlayer, targetPlayer.getName(), targetPlayer.getPlayerRole());
-        Message.GOT_PROMOTED.send(targetPlayer, targetPlayer.getPlayerRole());
+        Message.PROMOTED_MEMBER.send(superiorPlayer, targetPlayer.getName(), IslandUtils.getPlayerRole(island, targetPlayer));
+        Message.GOT_PROMOTED.send(targetPlayer, IslandUtils.getPlayerRole(island, targetPlayer));
     }
 
     @Override
     public List<String> tabComplete(SuperiorSkyblockPlugin plugin, SuperiorPlayer superiorPlayer, Island island, String[] args) {
         return args.length != 2 ? Collections.emptyList() : CommandTabCompletes.getIslandMembers(island, args[1], islandMember -> {
-            PlayerRole playerRole = islandMember.getPlayerRole();
+            PlayerRole playerRole = IslandUtils.getPlayerRole(island, islandMember);
             PlayerRole nextRole = playerRole.getNextRole();
             return nextRole != null && !nextRole.isLastRole() && playerRole.isLessThan(superiorPlayer.getPlayerRole()) &&
                     !nextRole.isHigherThan(superiorPlayer.getPlayerRole());

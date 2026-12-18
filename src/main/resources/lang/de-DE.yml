@@ -371,6 +371,7 @@ COMMAND_DESCRIPTION_EXPEL: Kick einen Besucher von deiner Insel.
 COMMAND_DESCRIPTION_FLY: Inselfliegen umschalten.
 COMMAND_DESCRIPTION_HELP: Liste aller Befehle.
 COMMAND_DESCRIPTION_INVITE: Lade einen Spieler auf Ihre Insel ein.
+COMMAND_DESCRIPTION_ISLANDS: 'List all of your islands.'
 COMMAND_DESCRIPTION_KICK: Kick einen Spieler von deiner Insel.
 COMMAND_DESCRIPTION_LANG: Ändere deine persönliche Sprache.
 COMMAND_DESCRIPTION_LEAVE: Verlasse deine Insel.
@@ -397,6 +398,7 @@ COMMAND_DESCRIPTION_SET_ROLE: Ändere die Rolle eines Spielers auf deiner Insel.
 COMMAND_DESCRIPTION_SET_TELEPORT: Ändere den Teleportstandort deiner Insel.
 COMMAND_DESCRIPTION_SET_WARP: Erstelle einen neuen Insel-Warp.
 COMMAND_DESCRIPTION_SHOW: Erhalte Informationen über eine Insel.
+COMMAND_DESCRIPTION_SWITCH: 'Switch your active island.'
 COMMAND_DESCRIPTION_TEAM: Erhalte Informationen über den Status der Inselmitglieder.
 COMMAND_DESCRIPTION_TEAM_CHAT: Team-Chat-Modus umschalten.
 COMMAND_DESCRIPTION_TELEPORT: Teleportiere dich zu deiner Insel.
@@ -582,6 +584,9 @@ INVITE_BANNED_PLAYER: '&c&lError | &7Dieser Spieler ist von der Insel gesperrt u
   kann nicht eingeladen werden.'
 INVITE_TO_FULL_ISLAND: '&c&lError | &7Du kannst keine weiteren Mitglieder auf Ihre
   Insel einladen.'
+ISLANDS_LIST_HEADER: '&e&lIsland | &7You are part of {0} island(s):'
+ISLANDS_LIST_LINE: '&7 {0}. &f{1} &8({2})'
+ISLANDS_LIST_LINE_ACTIVE: '&7 {0}. &a{1} &8({2}) &a[Active]'
 ISLAND_ALREADY_CLOSED: '&c&lError | &7The island is already closed to the public.'
 ISLAND_ALREADY_EXIST: '&c&lError | &7Eine Insel mit diesem Namen existiert bereits.'
 ISLAND_ALREADY_IGNORED: '&c&lError | &7The island is already ignored from top islands.'
@@ -677,6 +682,7 @@ ISLAND_INFO_ROLES: |-
   {1}
 ISLAND_INFO_VISITORS_COUNT: '&e&lInsel | &7Besucheranzahl: {0} ({1} unique visitors)'
 ISLAND_INFO_WORTH: '&e&lInsel | &7Wert: {0}'
+ISLAND_LIMIT_REACHED: '&c&lError | &7You can only own up to {0} islands.'
 ISLAND_NAME_NONE: None
 ISLAND_OPENED: '&e&lIsland | &7Die Insel wurde erfolgreich der Öffentlichkeit zugänglich
   gemacht.'
@@ -694,6 +700,8 @@ ISLAND_PREVIEW_START: |-
   &e&lVorschau | &7Du kannst das Inselgebiet nicht verlassen, sonst wird der Vorschaumodus automatisch abgebrochen.
 ISLAND_PROTECTED: '&c&lError | &7Diese Insel ist geschützt.'
 ISLAND_PROTECTED_OPPED: '&7&oYou can bypass this restriction by using "/is admin bypass".'
+ISLAND_SWITCHED: '&e&lIsland | &7You switched to the island {0}.'
+ISLAND_SWITCH_INVALID: '&c&lError | &7You are not part of an island called {0}.'
 ISLAND_TEAM_STATUS_FOOTER: ''
 ISLAND_TEAM_STATUS_HEADER: '&e&lInsel | &7Mitglieder von {0}´s Insel &8[&e{1}&8/&e{2}&8]&7:'
 ISLAND_TEAM_STATUS_OFFLINE: '&c(Offline)'

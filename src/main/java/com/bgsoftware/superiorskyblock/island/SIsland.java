@@ -111,6 +111,7 @@ import com.bgsoftware.superiorskyblock.module.BuiltinModules;
 import com.bgsoftware.superiorskyblock.module.upgrades.type.UpgradeTypeCropGrowth;
 import com.bgsoftware.superiorskyblock.module.upgrades.type.UpgradeTypeIslandEffects;
 import com.bgsoftware.superiorskyblock.player.inventory.ClearActions;
+import com.bgsoftware.superiorskyblock.player.SSuperiorPlayer;
 import com.bgsoftware.superiorskyblock.world.EntityTeleports;
 import com.bgsoftware.superiorskyblock.world.GeneratorType;
 import com.bgsoftware.superiorskyblock.world.WorldBlocks;
@@ -316,8 +317,8 @@ public class SIsland implements Island {
         this.owner = builder.owner;
 
         if (this.owner != null) {
-            this.owner.setPlayerRole(SPlayerRole.lastRole());
             this.owner.setIsland(this);
+            setRoleInIsland(this.owner, SPlayerRole.lastRole());
         }
 
         this.center = builder.center;
@@ -703,7 +704,7 @@ public class SIsland implements Island {
         List<PlayerRole> rolesToFilter = Arrays.asList(playerRoles);
         List<SuperiorPlayer> membersBuilder = this.members.readAndGet(members ->
                 new SequentialListBuilder<SuperiorPlayer>().mutable().filter(superiorPlayer ->
-                                rolesToFilter.contains(superiorPlayer.getPlayerRole())).build(members));
+                                rolesToFilter.contains(getRoleOfPlayer(superiorPlayer))).build(members));
 
 
         if (rolesToFilter.contains(SPlayerRole.lastRole())) {
@@ -717,7 +718,8 @@ public class SIsland implements Island {
     public boolean isMember(SuperiorPlayer superiorPlayer) {
         Preconditions.checkNotNull(superiorPlayer, "superiorPlayer parameter cannot be null.");
 
-        return this.owner.equals(superiorPlayer.getIslandLeader());
+        // The player may be a member of this island without it being their active island.
+        return this.owner.equals(superiorPlayer) || this.members.readAndGet(members -> members.contains(superiorPlayer));
     }
 
     @Override
@@ -740,11 +742,13 @@ public class SIsland implements Island {
         removeRating(superiorPlayer);
 
         superiorPlayer.setIsland(this);
+        // Joining an island makes it the active island of the player.
+        superiorPlayer.setActiveIsland(this);
 
         if (PluginEventsFactory.callPlayerChangeRoleEvent(superiorPlayer, playerRole)) {
-            superiorPlayer.setPlayerRole(playerRole);
+            setRoleInIsland(superiorPlayer, playerRole);
         } else {
-            superiorPlayer.setPlayerRole(SPlayerRole.defaultRole());
+            setRoleInIsland(superiorPlayer, SPlayerRole.defaultRole());
         }
 
         plugin.getMenus().refreshMembers(this);
@@ -759,7 +763,20 @@ public class SIsland implements Island {
             setCurrentlyActive();
         }
 
-        IslandsDatabaseBridge.addMember(this, superiorPlayer, System.currentTimeMillis());
+        IslandsDatabaseBridge.addMember(this, superiorPlayer, getRoleOfPlayer(superiorPlayer), System.currentTimeMillis());
+    }
+
+    private PlayerRole getRoleOfPlayer(SuperiorPlayer superiorPlayer) {
+        return superiorPlayer instanceof SSuperiorPlayer ?
+                ((SSuperiorPlayer) superiorPlayer).getRoleInIsland(this) : superiorPlayer.getPlayerRole();
+    }
+
+    private void setRoleInIsland(SuperiorPlayer superiorPlayer, PlayerRole playerRole) {
+        if (superiorPlayer instanceof SSuperiorPlayer) {
+            ((SSuperiorPlayer) superiorPlayer).setRoleInIsland(this, playerRole);
+        } else if (superiorPlayer.getIsland() == this) {
+            superiorPlayer.setPlayerRole(playerRole);
+        }
     }
 
     @Deprecated
@@ -800,8 +817,8 @@ public class SIsland implements Island {
             }
         }
 
-        boolean isInside = superiorPlayer.isInsideIsland();
-        superiorPlayer.setIsland(null);
+        boolean isInside = superiorPlayer.getIsland() == this && superiorPlayer.isInsideIsland();
+        superiorPlayer.removeIsland(this);
 
         if (reason == MemberRemoveReason.DISBAND) {
             ClearActions.runClearActions(superiorPlayer, plugin.getSettings().getClearActionsOnDisband(),
@@ -2085,19 +2102,27 @@ public class SIsland implements Island {
         //Kick member without saving to database
         members.write(members -> members.remove(superiorPlayer));
 
-        superiorPlayer.setPlayerRole(SPlayerRole.lastRole());
+        setRoleInIsland(superiorPlayer, SPlayerRole.lastRole());
 
         //Add member without saving to database
         members.write(members -> members.add(previousOwner));
 
         PlayerRole previousRole = SPlayerRole.lastRole().getPreviousRole();
-        previousOwner.setPlayerRole(previousRole == null ? SPlayerRole.lastRole() : previousRole);
+        PlayerRole previousOwnerRole = previousRole == null ? SPlayerRole.lastRole() : previousRole;
+        if (previousOwner instanceof SSuperiorPlayer) {
+            // The role is stored for this island only, as the previous owner may have another island active.
+            ((SSuperiorPlayer) previousOwner).registerIslandRole(getUniqueId(), previousOwnerRole);
+            if (previousOwner.getIsland() == this)
+                setRoleInIsland(previousOwner, previousOwnerRole);
+        } else {
+            setRoleInIsland(previousOwner, previousOwnerRole);
+        }
 
         //Changing owner of the island.
         owner = superiorPlayer;
 
         IslandsDatabaseBridge.saveIslandLeader(this);
-        IslandsDatabaseBridge.addMember(this, previousOwner, getCreationTime());
+        IslandsDatabaseBridge.addMember(this, previousOwner, previousOwnerRole, getCreationTime());
 
         plugin.getMissions().getIslandMissions().forEach(mission ->
                 mission.transferData(previousOwner, owner));
@@ -5845,7 +5870,8 @@ public class SIsland implements Island {
             Iterator<SuperiorPlayer> iterator = members.iterator();
             while (iterator.hasNext()) {
                 SuperiorPlayer superiorPlayer = iterator.next();
-                if (superiorPlayer.equals(owner) || !this.equals(superiorPlayer.getIsland())) {
+                // Players can be members of multiple islands, so we only remove members that do not have this island at all.
+                if (superiorPlayer.equals(owner) || !superiorPlayer.getIslands().contains(this)) {
                     iterator.remove();
                     IslandsDatabaseBridge.removeMember(this, superiorPlayer);
                 }

@@ -1,6 +1,7 @@
 package com.bgsoftware.superiorskyblock.commands;
 
 import com.bgsoftware.common.annotations.Nullable;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.SuperiorSkyblockPlugin;
 import com.bgsoftware.superiorskyblock.api.enums.BorderColor;
 import com.bgsoftware.superiorskyblock.api.enums.Rating;
@@ -61,7 +62,7 @@ public class CommandTabCompletes {
     }
 
     public static List<String> getIslandMembersWithLowerRole(Island island, String argument, PlayerRole maxRole) {
-        return getIslandMembers(island, argument, islandMember -> islandMember.getPlayerRole().isLessThan(maxRole));
+        return getIslandMembers(island, argument, islandMember -> IslandUtils.getPlayerRole(island, islandMember).isLessThan(maxRole));
     }
 
     public static List<String> getIslandMembers(Island island, String argument, Predicate<SuperiorPlayer> predicate) {

@@ -10,6 +10,7 @@ import com.bgsoftware.superiorskyblock.commands.IPermissibleCommand;
 import com.bgsoftware.superiorskyblock.commands.arguments.CommandArguments;
 import com.bgsoftware.superiorskyblock.core.events.plugin.PluginEventsFactory;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.island.privilege.IslandPrivileges;
 import com.bgsoftware.superiorskyblock.island.role.SPlayerRole;
 import org.bukkit.Bukkit;
@@ -95,7 +96,7 @@ public class CmdSetRole implements IPermissibleCommand {
 
             targetIsland = playerIsland;
 
-            if (targetPlayer.getPlayerRole().isHigherThan(superiorPlayer.getPlayerRole()) ||
+            if (IslandUtils.getPlayerRole(targetIsland, targetPlayer).isHigherThan(superiorPlayer.getPlayerRole()) ||
                     !playerRole.isLessThan(superiorPlayer.getPlayerRole())) {
                 Message.CANNOT_SET_ROLE.send(sender, playerRole);
                 return;
@@ -112,7 +113,7 @@ public class CmdSetRole implements IPermissibleCommand {
             }
         }
 
-        if (targetPlayer.getPlayerRole().equals(playerRole)) {
+        if (IslandUtils.getPlayerRole(targetIsland, targetPlayer).equals(playerRole)) {
             Message.PLAYER_ALREADY_IN_ROLE.send(sender, targetPlayer.getName(), playerRole);
             return;
         }
@@ -124,19 +125,19 @@ public class CmdSetRole implements IPermissibleCommand {
             return;
         }
 
-        PlayerRole currentRole = targetPlayer.getPlayerRole();
+        PlayerRole currentRole = IslandUtils.getPlayerRole(targetIsland, targetPlayer);
 
         if (!PluginEventsFactory.callPlayerChangeRoleEvent(targetPlayer, playerRole))
             return;
 
-        targetPlayer.setPlayerRole(playerRole);
+        IslandUtils.setPlayerRoleInIsland(targetIsland, targetPlayer, playerRole);
 
         if (currentRole.isLessThan(playerRole)) {
-            Message.PROMOTED_MEMBER.send(sender, targetPlayer.getName(), targetPlayer.getPlayerRole());
-            Message.GOT_PROMOTED.send(targetPlayer, targetPlayer.getPlayerRole());
+            Message.PROMOTED_MEMBER.send(sender, targetPlayer.getName(), IslandUtils.getPlayerRole(targetIsland, targetPlayer));
+            Message.GOT_PROMOTED.send(targetPlayer, IslandUtils.getPlayerRole(targetIsland, targetPlayer));
         } else {
-            Message.DEMOTED_MEMBER.send(sender, targetPlayer.getName(), targetPlayer.getPlayerRole());
-            Message.GOT_DEMOTED.send(targetPlayer, targetPlayer.getPlayerRole());
+            Message.DEMOTED_MEMBER.send(sender, targetPlayer.getName(), IslandUtils.getPlayerRole(targetIsland, targetPlayer));
+            Message.GOT_DEMOTED.send(targetPlayer, IslandUtils.getPlayerRole(targetIsland, targetPlayer));
         }
     }
 

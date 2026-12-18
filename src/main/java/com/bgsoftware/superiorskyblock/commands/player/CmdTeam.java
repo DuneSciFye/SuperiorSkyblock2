@@ -10,6 +10,7 @@ import com.bgsoftware.superiorskyblock.commands.ISuperiorCommand;
 import com.bgsoftware.superiorskyblock.commands.arguments.CommandArguments;
 import com.bgsoftware.superiorskyblock.core.formatting.Formatters;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.island.IslandUtils;
 import com.bgsoftware.superiorskyblock.core.threads.BukkitExecutor;
 import com.bgsoftware.superiorskyblock.island.top.SortingComparators;
 import com.bgsoftware.superiorskyblock.player.PlayerLocales;
@@ -91,7 +92,7 @@ public class CmdTeam implements ISuperiorCommand {
             members.stream()
                     .sorted(Collections.reverseOrder(SortingComparators.ISLAND_ROLES_COMPARATOR))
                     .forEach(islandMember -> {
-                        PlayerRole playerRole = islandMember.getPlayerRole();
+                        PlayerRole playerRole = IslandUtils.getPlayerRole(island, islandMember);
                         long time = islandMember.getLastTimeStatus() == -1 ? -1 : ((System.currentTimeMillis() / 1000) - islandMember.getLastTimeStatus());
                         boolean onlinePlayer = islandMember.isOnline() && islandMember.isShownAsOnline();
                         Message.ISLAND_TEAM_STATUS_ROLES.sendPlayerOrConsole(superiorPlayer,
