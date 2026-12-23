@@ -267,7 +267,7 @@ public class SIsland implements Island {
      * Island Warps
      */
     private final Map<String, IslandWarp> warpsByName = new ConcurrentHashMap<>();
-    private final Synchronized<Location2ObjectMap<IslandWarp>> warpsByLocation = Synchronized.of(new Location2ObjectMap<>());
+    private final Synchronized<Location2ObjectMap<LinkedList<IslandWarp>>> warpsByLocation = Synchronized.of(new Location2ObjectMap<>());
     private final Map<String, WarpCategory> warpCategories = new ConcurrentHashMap<>();
     /*
      * General Settings
@@ -405,9 +405,7 @@ public class SIsland implements Island {
             if (!warpRecord.category.isEmpty())
                 warpCategory = getWarpCategory(warpRecord.category);
 
-            WorldInfo worldInfo = plugin.getGrid().getIslandsWorldInfo(this, warpRecord.worldName);
-
-            loadIslandWarp(warpRecord.name, worldInfo, warpRecord.worldPosition, warpCategory, warpRecord.isPrivate, warpRecord.icon);
+            loadIslandWarp(warpRecord.name, warpRecord.worldName, warpRecord.worldPosition, warpCategory, warpRecord.isPrivate, warpRecord.icon);
         });
 
         int islandDistance = (int) Math.round(plugin.getSettings().getMaxIslandSize() *
@@ -2511,7 +2509,7 @@ public class SIsland implements Island {
         Set<UUID> ignoredMembersSet = ignoredMembers.isEmpty() ? Collections.emptySet() : new HashSet<>(ignoredMembers);
 
         forEachIslandMember(ignoredMembersSet, false,
-                islandMember -> messageComponent.sendMessage(islandMember.asPlayer(), args));
+                islandMember -> islandMember.runIfOnline(player -> messageComponent.sendMessage(player, args)));
     }
 
     @Override
@@ -2681,8 +2679,19 @@ public class SIsland implements Island {
                 bankInterestTask.cancel();
             }
 
-            return registerTask(BukkitExecutor.sync(() -> giveInterest(true), ticksToNextInterest));
+            return registerTask(BukkitExecutor.sync(this::giveScheduledInterest, ticksToNextInterest));
         });
+    }
+
+    private void giveScheduledInterest() {
+        // The island may have been removed from the grid since the task was scheduled, or replaced there by an Island
+        // that wraps this one (such as an island of another server), which decides on its own whether to give interest.
+        Island island = plugin.getGrid().getIslandByUUID(this.uuid);
+
+        if (island == null || (island != this && island instanceof SIsland))
+            return;
+
+        island.giveInterest(true);
     }
 
     @Override
@@ -4311,7 +4320,7 @@ public class SIsland implements Island {
         boolean shouldSaveWarps = !warpCategory.getWarps().isEmpty();
 
         if (shouldSaveWarps) {
-            new LinkedList<>(warpCategory.getWarps()).forEach(islandWarp -> deleteWarp(islandWarp.getName()));
+            new LinkedList<>(warpCategory.getWarps()).forEach(this::deleteWarpInternal);
             plugin.getMenus().destroyWarps(warpCategory);
         }
 
@@ -4327,7 +4336,48 @@ public class SIsland implements Island {
     public IslandWarp getWarp(Location location) {
         Preconditions.checkNotNull(location, "location parameter cannot be null.");
         Preconditions.checkNotNull(location.getWorld(), "location's world parameter cannot be null.");
-        return this.warpsByLocation.readAndGet(warpsByLocation -> warpsByLocation.get(location));
+        return this.warpsByLocation.readAndGet(warpsByLocation -> {
+            LinkedList<IslandWarp> warps = warpsByLocation.get(location);
+            return warps == null ? null : warps.getLast();
+        });
+    }
+
+    @Override
+    public List<IslandWarp> getWarps(Location location) {
+        Preconditions.checkNotNull(location, "location parameter cannot be null.");
+        if (!(location instanceof LazyWorldLocation))
+            Preconditions.checkNotNull(location.getWorld(), "location's world cannot be null.");
+
+        return this.warpsByLocation.readAndGet(warpsByLocation -> {
+            LinkedList<IslandWarp> warps = warpsByLocation.get(location);
+            return warps == null ? Collections.emptyList() : new SequentialListBuilder<IslandWarp>().build(warps);
+        });
+    }
+
+    @Override
+    public List<IslandWarp> getWarps(Dimension dimension, WorldPosition worldPosition) {
+        Preconditions.checkNotNull(dimension, "dimension parameter cannot be null.");
+        Preconditions.checkNotNull(worldPosition, "worldPosition parameter cannot be null.");
+
+        return getWarps(dimension, worldPosition.toBlockPosition());
+    }
+
+    @Override
+    public List<IslandWarp> getWarps(Dimension dimension, BlockPosition blockPosition) {
+        Preconditions.checkNotNull(dimension, "dimension parameter cannot be null.");
+        Preconditions.checkNotNull(blockPosition, "blockPosition parameter cannot be null.");
+
+        WorldInfo worldInfo = plugin.getGrid().getIslandsWorldInfo(this, dimension);
+
+        // The dimension may not be enabled.
+        if (worldInfo == null)
+            return Collections.emptyList();
+
+        return this.warpsByLocation.readAndGet(warpsByLocation -> {
+            LinkedList<IslandWarp> warps = warpsByLocation.get(worldInfo.getName(),
+                    blockPosition.getX(), blockPosition.getY(), blockPosition.getZ());
+            return warps == null ? Collections.emptyList() : new SequentialListBuilder<IslandWarp>().build(warps);
+        });
     }
 
     @Override
@@ -4342,10 +4392,10 @@ public class SIsland implements Island {
         if (!(location instanceof LazyWorldLocation))
             Preconditions.checkNotNull(location.getWorld(), "location's world cannot be null.");
 
-        WorldInfo worldInfo = plugin.getGrid().getIslandsWorldInfo(this, LazyWorldLocation.getWorldName(location));
+        String worldName = LazyWorldLocation.getWorldName(location);
         WorldPosition worldPosition = SWorldPosition.of(location);
 
-        return createWarpInternal(name, worldInfo, worldPosition, warpCategory);
+        return createWarpInternal(name, worldName, worldPosition, warpCategory);
     }
 
     @Override
@@ -4353,16 +4403,16 @@ public class SIsland implements Island {
         Preconditions.checkNotNull(worldInfo, "worldInfo parameter cannot be null.");
         Preconditions.checkNotNull(position, "position parameter cannot be null.");
 
-        return createWarpInternal(name, worldInfo, position, warpCategory);
+        return createWarpInternal(name, worldInfo.getName(), position, warpCategory);
     }
 
-    private IslandWarp createWarpInternal(String name, WorldInfo worldInfo, WorldPosition worldPosition, @Nullable WarpCategory warpCategory) {
+    private IslandWarp createWarpInternal(String name, String worldName, WorldPosition worldPosition, @Nullable WarpCategory warpCategory) {
         Preconditions.checkNotNull(name, "name parameter cannot be null.");
         Preconditions.checkState(getWarp(name) == null, "Warp already exists: " + name);
 
-        Log.debug(Debug.CREATE_WARP, owner.getName(), name, worldInfo, worldPosition, warpCategory);
+        Log.debug(Debug.CREATE_WARP, owner.getName(), name, worldName, worldPosition, warpCategory);
 
-        IslandWarp islandWarp = loadIslandWarp(name, worldInfo, worldPosition, warpCategory,
+        IslandWarp islandWarp = loadIslandWarp(name, worldName, worldPosition, warpCategory,
                 !plugin.getSettings().isPublicWarps(), null);
 
         IslandsDatabaseBridge.saveWarp(this, islandWarp);
@@ -4374,61 +4424,127 @@ public class SIsland implements Island {
     }
 
     @Override
-    public void renameWarp(IslandWarp islandWarp, String newName) {
+    public void relocateWarp(IslandWarp islandWarp, Location location) {
         Preconditions.checkNotNull(islandWarp, "islandWarp parameter cannot be null.");
-        Preconditions.checkNotNull(newName, "newName parameter cannot be null.");
-        Preconditions.checkArgument(IslandUtils.isWarpNameLengthValid(newName), "Warp names must cannot be longer than 255 chars.");
-        Preconditions.checkState(getWarp(newName) == null, "Cannot rename warps to an already existing warps.");
+        Preconditions.checkNotNull(location, "location parameter cannot be null.");
 
-        warpsByName.remove(islandWarp.getName().toLowerCase(Locale.ENGLISH));
-        warpsByName.put(newName.toLowerCase(Locale.ENGLISH), islandWarp);
-        islandWarp.setName(newName);
+        if (!(location instanceof LazyWorldLocation)) {
+            Preconditions.checkNotNull(location.getWorld(), "location's world cannot be null.");
+        }
+
+        if (getWarp(islandWarp.getName()) != islandWarp)
+            return;
+
+        this.warpsByLocation.write(warpsByLocation -> {
+            removeWarpLocation(warpsByLocation, islandWarp);
+            addWarpLocation(warpsByLocation, location, islandWarp);
+        });
+        islandWarp.setLocation(location);
     }
 
     @Override
+    public void renameWarp(IslandWarp islandWarp, String name) {
+        Preconditions.checkNotNull(islandWarp, "islandWarp parameter cannot be null.");
+        Preconditions.checkNotNull(name, "name parameter cannot be null.");
+        Preconditions.checkArgument(IslandUtils.isWarpNameLengthValid(name), "Warp names must cannot be longer than 255 chars.");
+
+        if (getWarp(islandWarp.getName()) != islandWarp)
+            return;
+
+        Preconditions.checkState(getWarp(name) == null, "Cannot rename warps to an already existing warps.");
+
+        this.warpsByName.remove(islandWarp.getName().toLowerCase(Locale.ENGLISH));
+        this.warpsByName.put(name.toLowerCase(Locale.ENGLISH), islandWarp);
+        islandWarp.setName(name);
+    }
+
+    @Override
+    @Deprecated
     public void deleteWarp(@Nullable SuperiorPlayer superiorPlayer, Location location) {
         Preconditions.checkNotNull(location, "location parameter cannot be null.");
         Preconditions.checkNotNull(location.getWorld(), "location's world parameter cannot be null.");
 
-        IslandWarp islandWarp = this.warpsByLocation.writeAndGet(
-                warpsByLocation -> warpsByLocation.remove(location));
+        IslandWarp islandWarp = getWarp(location);
 
         if (islandWarp == null)
             return;
 
-        deleteWarp(islandWarp.getName());
+        deleteWarpInternal(islandWarp);
 
         if (superiorPlayer != null)
             Message.DELETE_WARP.send(superiorPlayer, islandWarp.getName());
     }
 
     @Override
+    public void deleteWarps(@Nullable SuperiorPlayer superiorPlayer, Location location) {
+        Preconditions.checkNotNull(location, "location parameter cannot be null.");
+        if (!(location instanceof LazyWorldLocation))
+            Preconditions.checkNotNull(location.getWorld(), "location's world cannot be null.");
+
+        List<IslandWarp> islandWarps = getWarps(location);
+        if (islandWarps.isEmpty())
+            return;
+
+        for (IslandWarp islandWarp : islandWarps) {
+            deleteWarpInternal(islandWarp);
+            if (superiorPlayer != null)
+                Message.DELETE_WARP.send(superiorPlayer, islandWarp.getName());
+        }
+    }
+
+    @Override
+    public void deleteWarps(@Nullable SuperiorPlayer superiorPlayer, Dimension dimension, WorldPosition worldPosition) {
+        Preconditions.checkNotNull(dimension, "dimension parameter cannot be null.");
+        Preconditions.checkNotNull(worldPosition, "worldPosition parameter cannot be null.");
+        deleteWarps(superiorPlayer, dimension, worldPosition.toBlockPosition());
+    }
+
+    @Override
+    public void deleteWarps(@Nullable SuperiorPlayer superiorPlayer, Dimension dimension, BlockPosition blockPosition) {
+        Preconditions.checkNotNull(dimension, "dimension parameter cannot be null.");
+        Preconditions.checkNotNull(blockPosition, "blockPosition parameter cannot be null.");
+
+        List<IslandWarp> islandWarps = getWarps(dimension, blockPosition);
+        if (islandWarps.isEmpty())
+            return;
+
+        for (IslandWarp islandWarp : islandWarps) {
+            deleteWarpInternal(islandWarp);
+            if (superiorPlayer != null)
+                Message.DELETE_WARP.send(superiorPlayer, islandWarp.getName());
+        }
+    }
+
+    @Override
     public void deleteWarp(String name) {
         Preconditions.checkNotNull(name, "name parameter cannot be null.");
+        IslandWarp islandWarp = getWarp(name);
+        if (islandWarp != null)
+            deleteWarpInternal(islandWarp);
+    }
+
+    private void deleteWarpInternal(IslandWarp islandWarp) {
+        String name = islandWarp.getName();
 
         Log.debug(Debug.DELETE_WARP, owner.getName(), name);
 
-        IslandWarp islandWarp = warpsByName.remove(name.toLowerCase(Locale.ENGLISH));
-        WarpCategory warpCategory = islandWarp == null ? null : islandWarp.getCategory();
+        WarpCategory warpCategory = islandWarp.getCategory();
 
-        if (islandWarp != null) {
-            try (ObjectsPools.Wrapper<LazyWorldLocation> wrapper = ObjectsPools.LAZY_LOCATION.obtain()) {
-                Location location = islandWarp.getLocation(wrapper.getHandle());
-                this.warpsByLocation.write(warpsByLocation -> warpsByLocation.remove(location));
-            }
+        BukkitExecutor.ensureMain(() -> plugin.getMenus().destroyWarpManage(islandWarp));
 
-            warpCategory.getWarps().remove(islandWarp);
+        warpsByName.remove(name.toLowerCase(Locale.ENGLISH));
 
-            IslandsDatabaseBridge.removeWarp(this, islandWarp);
+        this.warpsByLocation.write(warpsByLocation -> removeWarpLocation(warpsByLocation, islandWarp));
 
-            if (warpCategory.getWarps().isEmpty())
-                deleteCategory(warpCategory);
-        }
+        warpCategory.getWarps().remove(islandWarp);
+
+        IslandsDatabaseBridge.removeWarp(this, islandWarp);
+
+        if (warpCategory.getWarps().isEmpty())
+            deleteCategory(warpCategory);
 
         plugin.getMenus().refreshGlobalWarps();
-
-        if (warpCategory != null)
-            plugin.getMenus().refreshWarps(warpCategory);
+        plugin.getMenus().refreshWarps(warpCategory);
     }
 
     @Override
@@ -4581,103 +4697,124 @@ public class SIsland implements Island {
     @Override
     public boolean hasSettingsEnabled(IslandFlag settings) {
         Preconditions.checkNotNull(settings, "settings parameter cannot be null.");
-        return islandFlags.getOrDefault(settings, (byte) (DEFAULT_FLAGS_CACHE.contains(settings) ? 1 : 0)) == 1;
+
+        return this.islandFlags.getOrDefault(settings, (byte) (DEFAULT_FLAGS_CACHE.contains(settings) ? 1 : 0)) == 1;
     }
 
     @Override
     public Map<IslandFlag, Byte> getAllSettings() {
-        return Collections.unmodifiableMap(islandFlags);
+        return Collections.unmodifiableMap(this.islandFlags);
     }
 
     @Override
     public void enableSettings(IslandFlag settings) {
         Preconditions.checkNotNull(settings, "settings parameter cannot be null.");
 
-        Log.debug(Debug.ENABLE_ISLAND_FLAG, owner.getName(), settings.getName());
+        Log.debug(Debug.ENABLE_ISLAND_FLAG, this.owner.getName(), settings.getName());
 
-        Byte oldStatus = islandFlags.put(settings, (byte) 1);
+        Byte oldStatus = this.islandFlags.put(settings, (byte) 1);
 
-        if (Objects.equals(oldStatus, 1))
+        if (Objects.equals(oldStatus, (byte) 1)) {
             return;
+        }
 
         boolean disableTime = false;
         boolean disableWeather = false;
 
-        //Updating times / weather if necessary
-        switch (settings.getName()) {
-            case "ALWAYS_DAY":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.setPlayerTime(0, false);
-                });
-                disableTime = true;
-                break;
-            case "ALWAYS_MIDDLE_DAY":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.setPlayerTime(6000, false);
-                });
-                disableTime = true;
-                break;
-            case "ALWAYS_NIGHT":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.setPlayerTime(14000, false);
-                });
-                disableTime = true;
-                break;
-            case "ALWAYS_MIDDLE_NIGHT":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.setPlayerTime(18000, false);
-                });
-                disableTime = true;
-                break;
-            case "ALWAYS_SHINY":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.setPlayerWeather(WeatherType.CLEAR);
-                });
-                disableWeather = true;
-                break;
-            case "ALWAYS_RAIN":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.setPlayerWeather(WeatherType.DOWNFALL);
-                });
-                disableWeather = true;
-                break;
-            case "PVP":
-                if (plugin.getSettings().isTeleportOnPvPEnable())
-                    getIslandVisitors().forEach(superiorPlayer -> {
-                        superiorPlayer.teleport(plugin.getGrid().getSpawnIsland());
-                        Message.ISLAND_GOT_PVP_ENABLED_WHILE_INSIDE.send(superiorPlayer);
-                    });
-                break;
+        // Updating time or weather if necessary
+        if (settings == IslandFlags.ALWAYS_DAY) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.setPlayerTime(IslandFlags.ALWAYS_DAY_TIME_VALUE, false);
+                }
+            }
+
+            disableTime = true;
+        } else if (settings == IslandFlags.ALWAYS_MIDDLE_DAY) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.setPlayerTime(IslandFlags.ALWAYS_MIDDLE_DAY_TIME_VALUE, false);
+                }
+            }
+
+            disableTime = true;
+        } else if (settings == IslandFlags.ALWAYS_NIGHT) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.setPlayerTime(IslandFlags.ALWAYS_NIGHT_TIME_VALUE, false);
+                }
+            }
+
+            disableTime = true;
+        } else if (settings == IslandFlags.ALWAYS_MIDDLE_NIGHT) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.setPlayerTime(IslandFlags.ALWAYS_MIDDLE_NIGHT_TIME_VALUE, false);
+                }
+            }
+
+            disableTime = true;
+        } else if (settings == IslandFlags.ALWAYS_SHINY) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.setPlayerWeather(WeatherType.CLEAR);
+                }
+            }
+
+            disableWeather = true;
+        } else if (settings == IslandFlags.ALWAYS_RAIN) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.setPlayerWeather(WeatherType.DOWNFALL);
+                }
+            }
+
+            disableWeather = true;
+        } else if (settings == IslandFlags.PVP) {
+            if (plugin.getSettings().isTeleportOnPvPEnable()) {
+                for (SuperiorPlayer superiorPlayer : getIslandVisitors()) {
+                    superiorPlayer.teleport(plugin.getGrid().getSpawnIsland());
+                    Message.ISLAND_GOT_PVP_ENABLED_WHILE_INSIDE.send(superiorPlayer);
+                }
+            }
         }
 
+        // Only one island flag that change the time can be enabled at a time.
         if (disableTime) {
-            if (settings != IslandFlags.ALWAYS_DAY && islandFlags.remove(IslandFlags.ALWAYS_DAY) != null)
+            if (settings != IslandFlags.ALWAYS_DAY && this.islandFlags.remove(IslandFlags.ALWAYS_DAY) != null) {
                 IslandsDatabaseBridge.removeIslandFlag(this, IslandFlags.ALWAYS_DAY);
-            if (settings != IslandFlags.ALWAYS_MIDDLE_DAY && islandFlags.remove(IslandFlags.ALWAYS_MIDDLE_DAY) != null)
+            }
+            if (settings != IslandFlags.ALWAYS_MIDDLE_DAY && this.islandFlags.remove(IslandFlags.ALWAYS_MIDDLE_DAY) != null) {
                 IslandsDatabaseBridge.removeIslandFlag(this, IslandFlags.ALWAYS_MIDDLE_DAY);
-            if (settings != IslandFlags.ALWAYS_NIGHT && islandFlags.remove(IslandFlags.ALWAYS_NIGHT) != null)
+            }
+            if (settings != IslandFlags.ALWAYS_NIGHT && this.islandFlags.remove(IslandFlags.ALWAYS_NIGHT) != null) {
                 IslandsDatabaseBridge.removeIslandFlag(this, IslandFlags.ALWAYS_NIGHT);
-            if (settings != IslandFlags.ALWAYS_MIDDLE_NIGHT && islandFlags.remove(IslandFlags.ALWAYS_MIDDLE_NIGHT) != null)
+            }
+            if (settings != IslandFlags.ALWAYS_MIDDLE_NIGHT && this.islandFlags.remove(IslandFlags.ALWAYS_MIDDLE_NIGHT) != null) {
                 IslandsDatabaseBridge.removeIslandFlag(this, IslandFlags.ALWAYS_MIDDLE_NIGHT);
+            }
         }
 
+        // Only one island flag that change the weather can be enabled at a time.
         if (disableWeather) {
-            if (settings != IslandFlags.ALWAYS_RAIN && islandFlags.remove(IslandFlags.ALWAYS_RAIN) != null)
+            if (settings != IslandFlags.ALWAYS_RAIN && this.islandFlags.remove(IslandFlags.ALWAYS_RAIN) != null) {
                 IslandsDatabaseBridge.removeIslandFlag(this, IslandFlags.ALWAYS_RAIN);
-            if (settings != IslandFlags.ALWAYS_SHINY && islandFlags.remove(IslandFlags.ALWAYS_SHINY) != null)
+            }
+            if (settings != IslandFlags.ALWAYS_SHINY && this.islandFlags.remove(IslandFlags.ALWAYS_SHINY) != null) {
                 IslandsDatabaseBridge.removeIslandFlag(this, IslandFlags.ALWAYS_SHINY);
+            }
         }
 
         IslandsDatabaseBridge.saveIslandFlag(this, settings, 1);
@@ -4693,28 +4830,27 @@ public class SIsland implements Island {
 
         Byte oldStatus = islandFlags.put(settings, (byte) 0);
 
-        if (Objects.equals(oldStatus, 0))
+        if (Objects.equals(oldStatus, (byte) 0)) {
             return;
+        }
 
-        switch (settings.getName()) {
-            case "ALWAYS_DAY":
-            case "ALWAYS_MIDDLE_DAY":
-            case "ALWAYS_NIGHT":
-            case "ALWAYS_MIDDLE_NIGHT":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.resetPlayerTime();
-                });
-                break;
-            case "ALWAYS_RAIN":
-            case "ALWAYS_SHINY":
-                getAllPlayersInside().forEach(superiorPlayer -> {
-                    Player player = superiorPlayer.asPlayer();
-                    if (player != null)
-                        player.resetPlayerWeather();
-                });
-                break;
+        if (settings == IslandFlags.ALWAYS_DAY || settings == IslandFlags.ALWAYS_MIDDLE_DAY
+                || settings == IslandFlags.ALWAYS_NIGHT || settings == IslandFlags.ALWAYS_MIDDLE_NIGHT) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.resetPlayerTime();
+                }
+            }
+        } else if (settings == IslandFlags.ALWAYS_RAIN || settings == IslandFlags.ALWAYS_SHINY) {
+            for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
+                Player player = superiorPlayer.asPlayer();
+
+                if (player != null) {
+                    player.resetPlayerWeather();
+                }
+            }
         }
 
         IslandsDatabaseBridge.saveIslandFlag(this, settings, 0);
@@ -4724,53 +4860,55 @@ public class SIsland implements Island {
 
     @Override
     public void resetSettings() {
-        Log.debug(Debug.RESET_ISLAND_FLAGS, owner.getName());
+        Log.debug(Debug.RESET_ISLAND_FLAGS, this.owner.getName());
 
-        if (islandFlags.isEmpty())
+        if (this.islandFlags.isEmpty()) {
             return;
+        }
 
-        islandFlags.clear();
+        this.islandFlags.clear();
 
         Long time = null;
-        WeatherType weather = null;
+        WeatherType weatherType = null;
         boolean enablePvP = false;
 
-        for (String islandFlag : plugin.getSettings().getDefaultSettings()) {
-            switch (islandFlag) {
-                case "ALWAYS_DAY":
-                    time = 0L;
-                    break;
-                case "ALWAYS_MIDDLE_DAY":
-                    time = 6000L;
-                    break;
-                case "ALWAYS_NIGHT":
-                    time = 14000L;
-                    break;
-                case "ALWAYS_MIDDLE_NIGHT":
-                    time = 18000L;
-                    break;
-                case "ALWAYS_SHINY":
-                    weather = WeatherType.CLEAR;
-                    break;
-                case "ALWAYS_RAIN":
-                    weather = WeatherType.DOWNFALL;
-                    break;
-                case "PVP":
-                    enablePvP = true;
-                    break;
-            }
+        if (DEFAULT_FLAGS_CACHE.contains(IslandFlags.ALWAYS_DAY)) {
+            time = IslandFlags.ALWAYS_DAY_TIME_VALUE;
+        } else if (DEFAULT_FLAGS_CACHE.contains(IslandFlags.ALWAYS_MIDDLE_DAY)) {
+            time = IslandFlags.ALWAYS_MIDDLE_DAY_TIME_VALUE;
+        } else if (DEFAULT_FLAGS_CACHE.contains(IslandFlags.ALWAYS_NIGHT)) {
+            time = IslandFlags.ALWAYS_NIGHT_TIME_VALUE;
+        } else if (DEFAULT_FLAGS_CACHE.contains(IslandFlags.ALWAYS_MIDDLE_NIGHT)) {
+            time = IslandFlags.ALWAYS_MIDDLE_NIGHT_TIME_VALUE;
+        }
+
+        if (DEFAULT_FLAGS_CACHE.contains(IslandFlags.ALWAYS_SHINY)) {
+            weatherType = WeatherType.CLEAR;
+        } else if (DEFAULT_FLAGS_CACHE.contains(IslandFlags.ALWAYS_RAIN)) {
+            weatherType = WeatherType.DOWNFALL;
+        }
+
+        if (DEFAULT_FLAGS_CACHE.contains(IslandFlags.PVP)) {
+            enablePvP = true;
         }
 
         boolean teleportOnPvPEnable = plugin.getSettings().isTeleportOnPvPEnable();
 
         for (SuperiorPlayer superiorPlayer : getAllPlayersInside()) {
             Player player = superiorPlayer.asPlayer();
-            if (player != null) {
-                if (time == null) player.resetPlayerTime();
-                else player.setPlayerTime(time, false);
 
-                if (weather == null) player.resetPlayerWeather();
-                else player.setPlayerWeather(weather);
+            if (player != null) {
+                if (time == null) {
+                    player.resetPlayerTime();
+                } else {
+                    player.setPlayerTime(time, false);
+                }
+
+                if (weatherType == null) {
+                    player.resetPlayerWeather();
+                } else {
+                    player.setPlayerWeather(weatherType);
+                }
 
                 if (enablePvP && teleportOnPvPEnable && isVisitor(superiorPlayer, false)) {
                     superiorPlayer.teleport(plugin.getGrid().getSpawnIsland());
@@ -5539,12 +5677,12 @@ public class SIsland implements Island {
         return warpCategory;
     }
 
-    public IslandWarp loadIslandWarp(String name, WorldInfo worldInfo, WorldPosition worldPosition, @Nullable WarpCategory warpCategory,
+    public IslandWarp loadIslandWarp(String name, String worldName, WorldPosition worldPosition, @Nullable WarpCategory warpCategory,
                                      boolean isPrivate, @Nullable ItemStack icon) {
         if (warpCategory == null)
             warpCategory = warpCategories.values().stream().findFirst().orElseGet(() -> createWarpCategory("Default Category"));
 
-        IslandWarp islandWarp = new SIslandWarp(name, worldInfo, worldPosition, warpCategory, isPrivate, icon);
+        IslandWarp islandWarp = new SIslandWarp(name, worldName, worldPosition, warpCategory, isPrivate, icon);
 
         islandWarp.getCategory().getWarps().add(islandWarp);
 
@@ -5556,9 +5694,32 @@ public class SIsland implements Island {
         warpsByName.put(warpName, islandWarp);
 
         this.warpsByLocation.write(warpsByLocation ->
-                warpsByLocation.put(LazyWorldLocation.of(worldInfo, worldPosition), islandWarp));
+                addWarpLocation(warpsByLocation, LazyWorldLocation.of(worldName, worldPosition), islandWarp));
 
         return islandWarp;
+    }
+
+    private static void addWarpLocation(Location2ObjectMap<LinkedList<IslandWarp>> warpsByLocation,
+                                        Location location, IslandWarp islandWarp) {
+        warpsByLocation.computeIfAbsent(location, unused -> new LinkedList<>()).add(islandWarp);
+    }
+
+    private static void removeWarpLocation(Location2ObjectMap<LinkedList<IslandWarp>> warpsByLocation, IslandWarp islandWarp) {
+        // Other warps may be in the same block, therefore we only remove the given warp and not the entire block.
+        Predicate<IslandWarp> warpPredicate = otherWarp -> otherWarp.equals(islandWarp);
+
+        try (ObjectsPools.Wrapper<LazyWorldLocation> wrapper = ObjectsPools.LAZY_LOCATION.obtain()) {
+            Location location = islandWarp.getLocation(wrapper.getHandle());
+            LinkedList<IslandWarp> warps = warpsByLocation.get(location);
+            if (warps != null && warps.removeIf(warpPredicate)) {
+                if (warps.isEmpty())
+                    warpsByLocation.remove(location);
+                return;
+            }
+        }
+
+        // The location of the warp was changed after it was added, so it is still under its old block.
+        warpsByLocation.values().removeIf(warps -> warps.removeIf(warpPredicate) && warps.isEmpty());
     }
 
     @Override
@@ -5858,11 +6019,10 @@ public class SIsland implements Island {
         int bankInterestInterval = BuiltinModules.BANK.getConfiguration().getBankInterestInterval();
         long currentTime = System.currentTimeMillis() / 1000;
         long ticksToNextInterest = (bankInterestInterval - (currentTime - this.lastInterest)) * 20;
-        if (ticksToNextInterest <= 0) {
-            giveInterest(true);
-        } else {
-            resetBankInterestTask(ticksToNextInterest);
-        }
+
+        // If the interest should already be given, we give it in the next tick and not now. The island is still being
+        // created and its changes are not saved to the database yet, so it would be given again after a restart.
+        resetBankInterestTask(Math.max(1L, ticksToNextInterest));
     }
 
     private void checkMembersDuplication() {
