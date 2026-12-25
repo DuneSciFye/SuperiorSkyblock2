@@ -608,6 +608,41 @@ discord-threads:
   # The id of the text channel to create the threads in. Must be wrapped in quotes.
   # Leave empty to use the main channel of DiscordSRV.
   channel: ''
+  # Messages to send to the thread when something happens in the island.
+  # Set a message to '' in order to disable it. Discord formatting is supported.
+  # Placeholders: {player} - who did it, {target} - the other player, {value} - the new value or name.
+  # {target} and {value} are only available in messages that use them by default.
+  alerts:
+    create: '> **{player}** created the island. Messages in this thread are sent to the team chat in-game, and the other way around.'
+    disband: '> **{player}** disbanded the island. This thread is now closed.'
+    join: '> **{player}** joined the island.'
+    quit: '> **{player}** left the island.'
+    kick: '> **{target}** was kicked from the island by **{player}**.'
+    ban: '> **{target}** was banned from the island by **{player}**.'
+    unban: '> **{target}** was unbanned from the island by **{player}**.'
+    invite: '> **{player}** invited **{target}** to the island.'
+    coop: '> **{player}** added **{target}** as a co-op member.'
+    uncoop: '> **{player}** removed **{target}** from being a co-op member.'
+    transfer: '> **{target}** is the new leader of the island.'
+    role-change: '> The role of **{target}** was changed to **{value}**.'
+    role-permission: '> **{player}** changed the permissions of the role **{value}**.'
+    player-permission: '> **{player}** changed the permissions of **{target}**.'
+    rename: '> **{player}** renamed the island to **{value}**.'
+    description: '> **{player}** changed the description of the island.'
+    biome: '> **{player}** changed the biome of the island to **{value}**.'
+    upgrade: '> **{player}** upgraded **{value}**.'
+    mission: '> **{player}** completed the island mission **{value}**.'
+    bank-deposit: '> **{player}** deposited **${value}** into the island bank.'
+    bank-withdraw: '> **{player}** withdrew **${value}** from the island bank.'
+    open: '> **{player}** opened the island to visitors.'
+    close: '> **{player}** closed the island to visitors.'
+    create-warp: '> **{player}** created the warp **{value}**.'
+    delete-warp: '> **{player}** deleted the warp **{value}**.'
+    enable-flag: '> **{player}** enabled the setting **{value}**.'
+    disable-flag: '> **{player}** disabled the setting **{value}**.'
+    unlock-world: '> The world **{value}** was unlocked for the island.'
+    reset-world: '> **{player}** reset the **{value}** world of the island.'
+    rate: '> **{player}** rated the island **{value}** out of 5.'
 
 # A list of commands that should have cooldown.
 # Cooldowns are in milliseconds.

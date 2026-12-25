@@ -178,6 +178,7 @@ public class SettingsContainer {
     public final boolean disableSpawningAFK;
     public final boolean discordThreadsEnabled;
     public final String discordThreadsChannel;
+    public final Map<String, String> discordThreadsAlerts;
     public final Map<String, Pair<Integer, String>> commandsCooldown;
     public final long upgradeCooldown;
     public final String numberFormat;
@@ -467,6 +468,15 @@ public class SettingsContainer {
         disableSpawningAFK = config.getBoolean("afk-integrations.disable-spawning", true);
         discordThreadsEnabled = config.getBoolean("discord-threads.enabled", false);
         discordThreadsChannel = config.getString("discord-threads.channel", "");
+        Map<String, String> discordThreadsAlerts = new HashMap<>();
+        if (config.isConfigurationSection("discord-threads.alerts")) {
+            for (String alertName : config.getConfigurationSection("discord-threads.alerts").getKeys(false)) {
+                String alertMessage = config.getString("discord-threads.alerts." + alertName, "");
+                if (!alertMessage.isEmpty())
+                    discordThreadsAlerts.put(alertName.toLowerCase(Locale.ENGLISH), alertMessage);
+            }
+        }
+        this.discordThreadsAlerts = Collections.unmodifiableMap(discordThreadsAlerts);
         Map<String, Pair<Integer, String>> commandsCooldown = new HashMap<>();
         if (config.isConfigurationSection("commands-cooldown")) {
             for (String subCommand : config.getConfigurationSection("commands-cooldown").getKeys(false)) {

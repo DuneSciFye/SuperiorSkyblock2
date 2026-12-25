@@ -1458,6 +1458,13 @@ public interface SettingsManager {
          */
         String getChannel();
 
+        /**
+         * The messages to send to the threads when something happens in the island.
+         * The keys are the names of the alerts, and the values are the messages. Alerts with empty messages are disabled.
+         * Config-path: discord-threads.alerts
+         */
+        Map<String, String> getAlerts();
+
     }
 
     interface DefaultContainers {

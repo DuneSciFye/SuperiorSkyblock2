@@ -2,15 +2,43 @@ package com.bgsoftware.superiorskyblock.external;
 
 import com.bgsoftware.common.annotations.Nullable;
 import com.bgsoftware.superiorskyblock.SuperiorSkyblockPlugin;
+import com.bgsoftware.superiorskyblock.api.events.IslandBanEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandBankDepositEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandBankWithdrawEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandBiomeChangeEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandChangeDescriptionEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandChangePlayerPrivilegeEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandChangeRolePrivilegeEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandChatEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandCloseEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandCoopPlayerEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandCreateEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandCreateWarpEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandDeleteWarpEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandDisableFlagEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandDisbandEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandEnableFlagEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandInviteEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandJoinEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandKickEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandOpenEvent;
 import com.bgsoftware.superiorskyblock.api.events.IslandQuitEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandRateEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandRenameEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandTransferEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandUnbanEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandUncoopPlayerEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandUnlockWorldEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandUpgradeEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandWorldResetEvent;
+import com.bgsoftware.superiorskyblock.api.events.MissionCompleteEvent;
+import com.bgsoftware.superiorskyblock.api.events.PlayerChangeRoleEvent;
 import com.bgsoftware.superiorskyblock.api.island.Island;
+import com.bgsoftware.superiorskyblock.api.island.bank.IslandBank;
 import com.bgsoftware.superiorskyblock.api.persistence.PersistentDataType;
+import com.bgsoftware.superiorskyblock.api.upgrades.Upgrade;
 import com.bgsoftware.superiorskyblock.api.wrappers.SuperiorPlayer;
+import com.bgsoftware.superiorskyblock.core.formatting.Formatters;
 import com.bgsoftware.superiorskyblock.core.logging.Log;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
 import com.bgsoftware.superiorskyblock.core.threads.BukkitExecutor;
@@ -32,6 +60,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.server.PluginDisableEvent;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -39,9 +68,12 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -58,6 +90,8 @@ public class DiscordSRVHook {
     private static final long RETRY_DELAY_MILLIS = 30000L;
     private static final long CREATE_FAILURE_DELAY_MILLIS = 300000L;
     private static final int MAX_ATTEMPTS = 10;
+    // Permissions are usually changed many at once.
+    private static final long PERMISSIONS_ALERT_COOLDOWN_TICKS = 1200L;
 
     private static final int MAX_PENDING_MESSAGES = 50;
     private static final int MAX_MESSAGE_LENGTH = 2000;
@@ -80,6 +114,7 @@ public class DiscordSRVHook {
     private final Map<UUID, String> threadIds = new HashMap<>();
     private final Map<UUID, Deque<String>> pendingMessages = new HashMap<>();
     private final Set<UUID> scheduledFlushes = new HashSet<>();
+    private final Set<String> recentAlerts = ConcurrentHashMap.newKeySet();
     private long nextCreateAttempt = 0L;
 
     // Island uuids by their thread id. Null until the threads of all the islands were loaded.
@@ -96,6 +131,7 @@ public class DiscordSRVHook {
         }
 
         Bukkit.getPluginManager().registerEvents(instance.new IslandsListener(), plugin);
+        Bukkit.getPluginManager().registerEvents(instance.new AlertsListener(), plugin);
 
         instance.schedule(instance::updateReceiver, 0L);
     }
@@ -349,14 +385,26 @@ public class DiscordSRVHook {
         return DiscordSRV.getPlugin().getAccountLinkManager().getDiscordIdBypassCache(playerUUID);
     }
 
-    private void closeThread(Island island) throws IOException {
+    private void closeThread(Island island, @Nullable String alert, AtomicBoolean alertSent) throws IOException {
         // The island may still exist if the disband was aborted after the event was fired.
         if (isActive(island))
             return;
 
         String threadId = getThreadId(island);
-        if (threadId != null)
-            getClient().closeThread(threadId);
+        if (threadId != null) {
+            DiscordThreadsClient client = getClient();
+            // Closing the thread may be tried again, which shouldn't send the alert again.
+            if (!alertSent.get()) {
+                try {
+                    client.sendMessage(threadId, alert);
+                } catch (DiscordThreadsClient.ResponseException error) {
+                    if (!error.isUnknownChannel())
+                        throw error;
+                }
+                alertSent.set(true);
+            }
+            client.closeThread(threadId);
+        }
 
         threadIds.remove(island.getUniqueId());
         if (islandsByThread != null)
@@ -429,6 +477,66 @@ public class DiscordSRVHook {
         return truncate("**" + DiscordUtil.escapeMarkdown(superiorPlayer.getName()) + "**: " + cleanMessage, MAX_MESSAGE_LENGTH);
     }
 
+    /* ALERTS */
+
+    private void sendAlert(Island island, String alertName, @Nullable SuperiorPlayer superiorPlayer,
+                           @Nullable SuperiorPlayer targetPlayer, @Nullable String value) {
+        sendAlert(island, alertName, superiorPlayer, targetPlayer, value, 1L, () -> true);
+    }
+
+    /**
+     * @param cooldownTicks The time in which the same alert is not sent again to the island.
+     * @param condition     Checked in the next tick, to find out whether the change was really done.
+     */
+    private void sendAlert(Island island, String alertName, @Nullable SuperiorPlayer superiorPlayer,
+                           @Nullable SuperiorPlayer targetPlayer, @Nullable String value,
+                           long cooldownTicks, BooleanSupplier condition) {
+        String alert = formatAlert(alertName, superiorPlayer, targetPlayer, value);
+        if (alert == null)
+            return;
+
+        // Some actions fire their event more than once, sometimes with a different player. For example, upgrades
+        // execute an admin command from the console. Only the first one, which is done by the player, is sent.
+        String alertId = island.getUniqueId() + alertName + value +
+                (targetPlayer == null ? "" : targetPlayer.getUniqueId()) +
+                (cooldownTicks <= 1L || superiorPlayer == null ? "" : superiorPlayer.getUniqueId());
+        if (!recentAlerts.add(alertId))
+            return;
+
+        BukkitExecutor.sync(() -> recentAlerts.remove(alertId), cooldownTicks);
+        BukkitExecutor.sync(() -> {
+            if (condition.getAsBoolean())
+                schedule(() -> queueAlert(island, alert), 0L);
+        }, 1L);
+    }
+
+    private void queueAlert(Island island, String alert) {
+        // Admins can change all the islands at once, which must not create threads for islands that are not used.
+        if (getThreadId(island) != null || island.getIslandMembers(true).stream().anyMatch(SuperiorPlayer::isOnline))
+            queueMessage(island, alert);
+    }
+
+    @Nullable
+    private String formatAlert(String alertName, @Nullable SuperiorPlayer superiorPlayer,
+                               @Nullable SuperiorPlayer targetPlayer, @Nullable String value) {
+        String alert = isEnabled() ? plugin.getSettings().getDiscordThreads().getAlerts().get(alertName) : null;
+        if (alert == null)
+            return null;
+
+        return truncate(alert
+                .replace("{player}", superiorPlayer == null ? "Console" : escapeAlertValue(superiorPlayer.getName()))
+                .replace("{target}", targetPlayer == null ? "" : escapeAlertValue(targetPlayer.getName()))
+                .replace("{value}", value == null ? "" : escapeAlertValue(value)), MAX_MESSAGE_LENGTH);
+    }
+
+    private static String escapeAlertValue(String value) {
+        return DiscordUtil.escapeMarkdown(ChatColor.stripColor(Formatters.COLOR_FORMATTER.format(value)).replaceAll("\\s+", " "));
+    }
+
+    private static String formatName(String name) {
+        return Formatters.CAPITALIZED_FORMATTER.format(name.replace('-', '_'));
+    }
+
     private static String truncate(String text, int maxLength) {
         return text.length() <= maxLength ? text : text.substring(0, maxLength);
     }
@@ -444,6 +552,11 @@ public class DiscordSRVHook {
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
         public void onIslandCreate(IslandCreateEvent e) {
             onNewMember(e.getIsland(), e.getPlayer());
+
+            Island island = e.getIsland();
+            String alert = formatAlert("create", e.getPlayer(), null, null);
+            if (alert != null)
+                schedule(() -> queueAlert(island, alert), STATE_CHANGE_DELAY_MILLIS);
         }
 
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -464,8 +577,10 @@ public class DiscordSRVHook {
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
         public void onIslandDisband(IslandDisbandEvent e) {
             Island island = e.getIsland();
+            String alert = formatAlert("disband", e.getPlayer(), null, null);
+            AtomicBoolean alertSent = new AtomicBoolean(alert == null);
             if (isEnabled())
-                schedule(() -> closeThread(island), STATE_CHANGE_DELAY_MILLIS);
+                schedule(() -> closeThread(island, alert, alertSent), STATE_CHANGE_DELAY_MILLIS);
         }
 
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -501,6 +616,185 @@ public class DiscordSRVHook {
             UUID playerUUID = superiorPlayer.getUniqueId();
             if (isEnabled())
                 schedule(() -> syncMember(island, playerUUID), STATE_CHANGE_DELAY_MILLIS);
+        }
+
+    }
+
+    /**
+     * Reports changes of islands to their threads.
+     */
+    private class AlertsListener implements Listener {
+
+        private final Set<UUID> joiningPlayers = ConcurrentHashMap.newKeySet();
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandBan(IslandBanEvent e) {
+            sendAlert(e.getIsland(), "ban", e.getPlayer(), e.getTarget(), null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandUnban(IslandUnbanEvent e) {
+            sendAlert(e.getIsland(), "unban", e.getPlayer(), e.getUnbannedPlayer(), null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandInvite(IslandInviteEvent e) {
+            sendAlert(e.getIsland(), "invite", e.getPlayer(), e.getTarget(), null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandCoopPlayer(IslandCoopPlayerEvent e) {
+            sendAlert(e.getIsland(), "coop", e.getPlayer(), e.getTarget(), null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandChangeDescription(IslandChangeDescriptionEvent e) {
+            sendAlert(e.getIsland(), "description", e.getPlayer(), null, null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandBiomeChange(IslandBiomeChangeEvent e) {
+            sendAlert(e.getIsland(), "biome", e.getPlayer(), null, formatName(e.getBiome().name()));
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandOpen(IslandOpenEvent e) {
+            sendAlert(e.getIsland(), "open", e.getPlayer(), null, null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandClose(IslandCloseEvent e) {
+            sendAlert(e.getIsland(), "close", e.getPlayer(), null, null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandCreateWarp(IslandCreateWarpEvent e) {
+            sendAlert(e.getIsland(), "create-warp", e.getPlayer(), null, e.getWarpName());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandDeleteWarp(IslandDeleteWarpEvent e) {
+            sendAlert(e.getIsland(), "delete-warp", e.getPlayer(), null, e.getIslandWarp().getName());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandEnableFlag(IslandEnableFlagEvent e) {
+            sendAlert(e.getIsland(), "enable-flag", e.getPlayer(), null, formatName(e.getIslandFlag().getName()));
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandDisableFlag(IslandDisableFlagEvent e) {
+            sendAlert(e.getIsland(), "disable-flag", e.getPlayer(), null, formatName(e.getIslandFlag().getName()));
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandUnlockWorld(IslandUnlockWorldEvent e) {
+            sendAlert(e.getIsland(), "unlock-world", null, null, formatName(e.getDimension().getName()));
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandWorldReset(IslandWorldResetEvent e) {
+            sendAlert(e.getIsland(), "reset-world", e.getPlayer(), null, formatName(e.getDimension().getName()));
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandTransfer(IslandTransferEvent e) {
+            sendAlert(e.getIsland(), "transfer", e.getOldOwner(), e.getNewOwner(), null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandJoin(IslandJoinEvent e) {
+            sendAlert(e.getIsland(), "join", e.getPlayer(), null, null);
+
+            UUID playerUUID = e.getPlayer().getUniqueId();
+            joiningPlayers.add(playerUUID);
+            BukkitExecutor.sync(() -> joiningPlayers.remove(playerUUID), 1L);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandQuit(IslandQuitEvent e) {
+            sendAlert(e.getIsland(), "quit", e.getPlayer(), null, null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandKick(IslandKickEvent e) {
+            sendAlert(e.getIsland(), "kick", e.getPlayer(), e.getTarget(), null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandUncoopPlayer(IslandUncoopPlayerEvent e) {
+            // Co-op members are also removed every time they leave the server.
+            if (e.getUncoopReason() == IslandUncoopPlayerEvent.UncoopReason.PLAYER)
+                sendAlert(e.getIsland(), "uncoop", e.getPlayer(), e.getTarget(), null);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onPlayerChangeRole(PlayerChangeRoleEvent e) {
+            SuperiorPlayer superiorPlayer = e.getPlayer();
+            Island island = superiorPlayer.getIsland();
+            // The event is also fired when players join an island, which has its own alert.
+            if (island != null && !joiningPlayers.contains(superiorPlayer.getUniqueId()))
+                sendAlert(island, "role-change", null, superiorPlayer, e.getNewRole().getDisplayName());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandChangeRolePrivilege(IslandChangeRolePrivilegeEvent e) {
+            sendAlert(e.getIsland(), "role-permission", e.getPlayer(), null, e.getPlayerRole().getDisplayName(),
+                    PERMISSIONS_ALERT_COOLDOWN_TICKS, () -> true);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandChangePlayerPrivilege(IslandChangePlayerPrivilegeEvent e) {
+            sendAlert(e.getIsland(), "player-permission", e.getPlayer(), e.getPrivilegedPlayer(), null,
+                    PERMISSIONS_ALERT_COOLDOWN_TICKS, () -> true);
+        }
+
+        // The following events are fired before checking whether the change can be done.
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandRename(IslandRenameEvent e) {
+            Island island = e.getIsland();
+            String oldName = island.getRawName();
+            sendAlert(island, "rename", e.getPlayer(), null, e.getIslandName(), 1L,
+                    () -> !oldName.equals(island.getRawName()));
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandUpgrade(IslandUpgradeEvent e) {
+            Island island = e.getIsland();
+            Upgrade upgrade = e.getUpgrade();
+            int oldLevel = island.getUpgradeLevel(upgrade).getLevel();
+            // The level is changed by the commands of the upgrade, therefore the new level is only known afterwards.
+            sendAlert(island, "upgrade", e.getPlayer(), null, formatName(upgrade.getName()), 1L,
+                    () -> oldLevel != island.getUpgradeLevel(upgrade).getLevel());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandBankDeposit(IslandBankDepositEvent e) {
+            IslandBank islandBank = e.getIsland().getIslandBank();
+            BigDecimal oldBalance = islandBank.getBalance();
+            sendAlert(e.getIsland(), "bank-deposit", e.getPlayer(), null, Formatters.NUMBER_FORMATTER.format(e.getAmount()), 1L,
+                    () -> islandBank.getBalance().compareTo(oldBalance) > 0);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandBankWithdraw(IslandBankWithdrawEvent e) {
+            IslandBank islandBank = e.getIsland().getIslandBank();
+            BigDecimal oldBalance = islandBank.getBalance();
+            sendAlert(e.getIsland(), "bank-withdraw", e.getPlayer(), null, Formatters.NUMBER_FORMATTER.format(e.getAmount()), 1L,
+                    () -> islandBank.getBalance().compareTo(oldBalance) < 0);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onMissionComplete(MissionCompleteEvent e) {
+            if (e.getMissionsHolder() instanceof Island)
+                sendAlert((Island) e.getMissionsHolder(), "mission", e.getPlayer(), null, formatName(e.getMission().getName()));
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandRate(IslandRateEvent e) {
+            if (e.getRating().getValue() > 0)
+                sendAlert(e.getIsland(), "rate", e.getRatingPlayer(), null, String.valueOf(e.getRating().getValue()));
         }
 
     }
