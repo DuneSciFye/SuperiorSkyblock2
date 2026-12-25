@@ -45,6 +45,7 @@ loadbefore:
   - My_Worlds
 
 libraries:
+  - net.dv8tion:JDA:6.8.0
   - org.openjdk.nashorn:nashorn-core:15.4
 
 permissions:

@@ -1,5 +1,6 @@
 package com.bgsoftware.superiorskyblock.island;
 
+import com.bgsoftware.superiorskyblock.api.events.IslandChatEvent;
 import com.bgsoftware.superiorskyblock.api.island.Island;
 import com.bgsoftware.superiorskyblock.api.player.chat.ChatState;
 import com.bgsoftware.superiorskyblock.api.wrappers.SuperiorPlayer;
@@ -66,16 +67,23 @@ public class IslandChat {
 
     private static void handleTeamChat(Island island, SuperiorPlayer superiorPlayer, String message) {
         String playerRoleName = IslandUtils.getPlayerRole(island, superiorPlayer).getDisplayName();
-        String superiorPlayerName = superiorPlayer.getName();
+        sendTeamChat(island, playerRoleName, superiorPlayer.getName(), message);
+    }
 
+    /**
+     * Send a team chat message to the members of the island, without calling the {@link IslandChatEvent}.
+     *
+     * @param prefix The prefix of the sender, usually his role in the island.
+     */
+    public static void sendTeamChat(Island island, String prefix, String senderName, String message) {
         for (SuperiorPlayer targetPlayer : island.getIslandMembers(true)) {
-            Message.TEAM_CHAT_FORMAT.send(targetPlayer, playerRoleName, superiorPlayerName, message);
+            Message.TEAM_CHAT_FORMAT.send(targetPlayer, prefix, senderName, message);
         }
 
-        Message.SPY_TEAM_CHAT_FORMAT.send(Bukkit.getConsoleSender(), playerRoleName, superiorPlayerName, message);
+        Message.SPY_TEAM_CHAT_FORMAT.send(Bukkit.getConsoleSender(), prefix, senderName, message);
 
         for (SuperiorPlayer targetPlayer : spies) {
-            Message.SPY_TEAM_CHAT_FORMAT.send(targetPlayer, playerRoleName, superiorPlayerName, message);
+            Message.SPY_TEAM_CHAT_FORMAT.send(targetPlayer, prefix, senderName, message);
         }
     }
 

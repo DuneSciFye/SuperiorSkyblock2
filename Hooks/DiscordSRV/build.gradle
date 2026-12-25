@@ -7,12 +7,15 @@ java {
 }
 
 repositories {
+    mavenCentral()
     maven { url 'https://nexus.scarsz.me/content/groups/public/' }
 }
 
 dependencies {
     // The published jar already shades its dependencies.
     compileOnly('com.discordsrv:discordsrv:1.30.5') { transitive = false }
+    // Downloaded by the server at runtime, make sure the version matches the one in plugin.yml.
+    compileOnly 'net.dv8tion:JDA:6.8.0'
     compileOnly 'org.spigotmc:v1_8_R3-Taco:latest'
     compileOnly project(":API")
     compileOnly rootProject

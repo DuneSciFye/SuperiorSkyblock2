@@ -14,6 +14,7 @@ import com.bgsoftware.superiorskyblock.api.wrappers.SuperiorPlayer;
 import com.bgsoftware.superiorskyblock.core.logging.Log;
 import com.bgsoftware.superiorskyblock.core.messages.Message;
 import com.bgsoftware.superiorskyblock.core.threads.BukkitExecutor;
+import com.bgsoftware.superiorskyblock.island.IslandChat;
 import com.bgsoftware.superiorskyblock.player.chat.ChatStates;
 import github.scarsz.discordsrv.DiscordSRV;
 import github.scarsz.discordsrv.api.Subscribe;
@@ -28,6 +29,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -43,7 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
- * Gives every island a private Discord thread, which mirrors the island's team chat.
+ * Gives every island a private Discord thread, which is connected to the island's team chat.
  * <p>
  * All the Discord work and the mutable state below are confined to a single worker thread.
  */
@@ -59,6 +61,7 @@ public class DiscordSRVHook {
 
     private static final int MAX_PENDING_MESSAGES = 50;
     private static final int MAX_MESSAGE_LENGTH = 2000;
+    private static final int MAX_INGAME_MESSAGE_LENGTH = 256;
     private static final int MAX_THREAD_NAME_LENGTH = 100;
 
     // InteractiveChat wraps parts of the message with markers, which are only removed for in-game players.
@@ -79,6 +82,12 @@ public class DiscordSRVHook {
     private final Set<UUID> scheduledFlushes = new HashSet<>();
     private long nextCreateAttempt = 0L;
 
+    // Island uuids by their thread id. Null until the threads of all the islands were loaded.
+    @Nullable
+    private Map<String, UUID> islandsByThread;
+    @Nullable
+    private DiscordThreadsReceiver receiver;
+
     public static void register(SuperiorSkyblockPlugin plugin) {
         // Reloading the plugin unregisters Bukkit listeners, but not DiscordSRV ones.
         if (instance == null) {
@@ -87,6 +96,8 @@ public class DiscordSRVHook {
         }
 
         Bukkit.getPluginManager().registerEvents(instance.new IslandsListener(), plugin);
+
+        instance.schedule(instance::updateReceiver, 0L);
     }
 
     private DiscordSRVHook(SuperiorSkyblockPlugin plugin) {
@@ -130,10 +141,78 @@ public class DiscordSRVHook {
     }
 
     private static DiscordThreadsClient getClient() throws IOException {
+        return new DiscordThreadsClient(getJDA());
+    }
+
+    private static JDA getJDA() throws IOException {
         JDA jda = DiscordUtil.getJda();
         if (!DiscordSRV.isReady || jda == null)
             throw new IOException("DiscordSRV is not connected to Discord.");
-        return new DiscordThreadsClient(jda);
+        return jda;
+    }
+
+    /* RECEIVER */
+
+    /**
+     * Start or stop listening to messages from Discord, depending on the settings.
+     */
+    private void updateReceiver() throws IOException {
+        if (!isEnabled()) {
+            stopReceiver();
+            return;
+        }
+
+        if (receiver != null)
+            return;
+
+        String token = getJDA().getToken();
+
+        try {
+            receiver = new DiscordThreadsReceiver(token, (channelId, authorId, authorName, message) ->
+                    schedule(() -> handleDiscordMessage(channelId, authorId, authorName, message), 0L));
+        } catch (RuntimeException error) {
+            // JDA logs in when it is created, and throws its own exceptions when Discord is not reachable.
+            throw new IOException("Couldn't log in to receive messages: " + error.getMessage(), error);
+        } catch (LinkageError error) {
+            // Servers older than 1.16.5 do not download the libraries of plugins.
+            Log.warn("Messages from Discord will not be sent to island team chats, JDA is not available: ", error);
+        }
+    }
+
+    private void stopReceiver() {
+        if (receiver != null) {
+            receiver.stop();
+            receiver = null;
+        }
+    }
+
+    private void handleDiscordMessage(String channelId, String authorId, String authorName, String message) throws IOException {
+        if (!isEnabled())
+            return;
+
+        if (islandsByThread == null) {
+            islandsByThread = new HashMap<>();
+            for (Island island : plugin.getGrid().getIslands()) {
+                String threadId = getThreadId(island);
+                if (threadId != null)
+                    islandsByThread.put(threadId, island.getUniqueId());
+            }
+        }
+
+        UUID islandUUID = islandsByThread.get(channelId);
+        Island island = islandUUID == null ? null : plugin.getGrid().getIslandByUUID(islandUUID);
+        if (island == null)
+            return;
+
+        UUID linkedUUID = DiscordSRV.getPlugin().getAccountLinkManager().getUuidBypassCache(authorId);
+        String senderName = linkedUUID == null ? authorName : plugin.getPlayers().getSuperiorPlayer(linkedUUID).getName();
+
+        BukkitExecutor.sync(() -> IslandChat.sendTeamChat(island, "Discord", cleanDiscordText(senderName), cleanDiscordText(message)));
+    }
+
+    private static String cleanDiscordText(String text) {
+        // Discord users must not be able to use colors or to fake other messages with new lines.
+        return truncate(text.replace(ChatColor.COLOR_CHAR, '&').replaceAll("\\s+", " "), MAX_INGAME_MESSAGE_LENGTH);
     }
 
     /* THREADS */
@@ -196,7 +275,13 @@ public class DiscordSRVHook {
     }
 
     private void setThreadId(Island island, @Nullable String threadId) {
-        threadIds.put(island.getUniqueId(), threadId);
+        String oldThreadId = threadIds.put(island.getUniqueId(), threadId);
+
+        if (islandsByThread != null) {
+            islandsByThread.remove(oldThreadId);
+            if (threadId != null)
+                islandsByThread.put(threadId, island.getUniqueId());
+        }
 
         BukkitExecutor.ensureMain(() -> {
             if (threadId == null) {
@@ -274,6 +359,8 @@ public class DiscordSRVHook {
             getClient().closeThread(threadId);
 
         threadIds.remove(island.getUniqueId());
+        if (islandsByThread != null)
+            islandsByThread.remove(threadId);
         pendingMessages.remove(island.getUniqueId());
     }
 
@@ -389,6 +476,19 @@ public class DiscordSRVHook {
             Island island = e.getIsland();
             String line = formatMessage(e.getPlayer(), e.getMessage());
             schedule(() -> queueMessage(island, line), 0L);
+        }
+
+        @EventHandler
+        public void onPluginDisable(PluginDisableEvent e) {
+            if (e.getPlugin() != plugin)
+                return;
+
+            try {
+                // Classes of the plugin cannot be loaded after it was disabled, therefore we wait for it to stop.
+                worker.submit(DiscordSRVHook.this::stopReceiver).get(3, TimeUnit.SECONDS);
+            } catch (Exception error) {
+                Log.error(error, "An unexpected error occurred while disconnecting from Discord:");
+            }
         }
 
         private void onNewMember(Island island, SuperiorPlayer superiorPlayer) {

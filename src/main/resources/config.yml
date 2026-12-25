@@ -603,6 +603,7 @@ afk-integrations:
 discord-threads:
   # Should each island have its own private Discord thread?
   # Members with linked accounts are added to the thread, and team chat messages are only sent there.
+  # Messages in the thread are sent to the team chat in-game, which requires the "Message Content" intent.
   enabled: false
   # The id of the text channel to create the threads in. Must be wrapped in quotes.
   # Leave empty to use the main channel of DiscordSRV.
