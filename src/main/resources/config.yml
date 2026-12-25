@@ -597,6 +597,17 @@ afk-integrations:
   # Should mob spawning be disabled when all the players inside the island are AFK?
   disable-spawning: false
 
+# Settings related to private Discord threads for islands.
+# Requires DiscordSRV. The bot must have the "Create Private Threads", "Send Messages in Threads" and
+# "Manage Threads" permissions in the channel, and players must be able to view the channel.
+discord-threads:
+  # Should each island have its own private Discord thread?
+  # Members with linked accounts are added to the thread, and team chat messages are only sent there.
+  enabled: false
+  # The id of the text channel to create the threads in. Must be wrapped in quotes.
+  # Leave empty to use the main channel of DiscordSRV.
+  channel: ''
+
 # A list of commands that should have cooldown.
 # Cooldowns are in milliseconds.
 # You can disable this section by using:

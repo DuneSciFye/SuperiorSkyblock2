@@ -13,6 +13,7 @@ class-depends:
   - CMI
   - ChangeSkin
   - CoreProtect
+  - DiscordSRV
   - EpicSpawners
   - Essentials
   - FastAsyncWorldEdit

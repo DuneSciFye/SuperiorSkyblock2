@@ -313,6 +313,7 @@ DISBAND_SET: '&e&lיא | &7{0} ל התנוש ךלש תורתומה תוקיחמ�
 DISBANDED_ISLAND: '&e&lיא | &7ךלש יאה תא תקחמ.'
 DISBANDED_ISLAND_OTHER: '&e&lיא | &7{0} לש יאה תא תקחמ.'
 DISBANDED_ISLAND_OTHER_NAME: '&e&lיא | &7{0} יאה תא תקחמ.'
+DISCORD_LINK_REMINDER: '&e&lIsland | &7Your island has its own private Discord thread for team chat! Link your account with &f/discord link &7to join it.'
 ENTER_PVP_ISLAND: '&7&oתוינש 10 כ ךשמב תוכמ לבקת אל התא .תוכמ וב תתל ןתינש יא לא תרגוש...'
 EXPELLED_PLAYER: '&e&lיא | &7יאה ןמ שרוג {0}.'
 FORMAT_QUAD: 'Q'

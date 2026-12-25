@@ -307,6 +307,7 @@ DISBAND_SET: '&e&lIle | &7Votre nombre de suppressions d''île a été défini s
 DISBANDED_ISLAND: '&e&lIle | &7Vous avez supprimé votre île.'
 DISBANDED_ISLAND_OTHER: '&e&lIle | &7Vous avez supprimé l''île de {0}.'
 DISBANDED_ISLAND_OTHER_NAME: '&e&lIle | &7Vous avez supprimé l''île {0}.'
+DISCORD_LINK_REMINDER: '&e&lIle | &7Votre île a un fil Discord privé pour le chat d''équipe ! Liez votre compte avec &f/discord link &7pour le rejoindre.'
 ENTER_PVP_ISLAND: '&7&oVous vous êtes téléporté sur une île ou le PVP est actif. Vous êtes donc invincible pour les 10 prochaines secondes...'
 EXPELLED_PLAYER: '&e&lIle | &7{0} a été exclu de l''île.'
 FORMAT_QUAD: Q

@@ -176,6 +176,8 @@ public class SettingsContainer {
     public final boolean disableRedstoneOffline;
     public final boolean disableRedstoneAFK;
     public final boolean disableSpawningAFK;
+    public final boolean discordThreadsEnabled;
+    public final String discordThreadsChannel;
     public final Map<String, Pair<Integer, String>> commandsCooldown;
     public final long upgradeCooldown;
     public final String numberFormat;
@@ -463,6 +465,8 @@ public class SettingsContainer {
         disableRedstoneOffline = config.getBoolean("disable-redstone-offline", true);
         disableRedstoneAFK = config.getBoolean("afk-integrations.disable-redstone", false);
         disableSpawningAFK = config.getBoolean("afk-integrations.disable-spawning", true);
+        discordThreadsEnabled = config.getBoolean("discord-threads.enabled", false);
+        discordThreadsChannel = config.getString("discord-threads.channel", "");
         Map<String, Pair<Integer, String>> commandsCooldown = new HashMap<>();
         if (config.isConfigurationSection("commands-cooldown")) {
             for (String subCommand : config.getConfigurationSection("commands-cooldown").getKeys(false)) {

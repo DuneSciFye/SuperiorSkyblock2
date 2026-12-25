@@ -1,0 +1,453 @@
+package com.bgsoftware.superiorskyblock.external;
+
+import com.bgsoftware.common.annotations.Nullable;
+import com.bgsoftware.superiorskyblock.SuperiorSkyblockPlugin;
+import com.bgsoftware.superiorskyblock.api.events.IslandChatEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandCreateEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandDisbandEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandJoinEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandKickEvent;
+import com.bgsoftware.superiorskyblock.api.events.IslandQuitEvent;
+import com.bgsoftware.superiorskyblock.api.island.Island;
+import com.bgsoftware.superiorskyblock.api.persistence.PersistentDataType;
+import com.bgsoftware.superiorskyblock.api.wrappers.SuperiorPlayer;
+import com.bgsoftware.superiorskyblock.core.logging.Log;
+import com.bgsoftware.superiorskyblock.core.messages.Message;
+import com.bgsoftware.superiorskyblock.core.threads.BukkitExecutor;
+import com.bgsoftware.superiorskyblock.player.chat.ChatStates;
+import github.scarsz.discordsrv.DiscordSRV;
+import github.scarsz.discordsrv.api.Subscribe;
+import github.scarsz.discordsrv.api.events.AccountLinkedEvent;
+import github.scarsz.discordsrv.api.events.AccountUnlinkedEvent;
+import github.scarsz.discordsrv.api.events.GameChatMessagePreProcessEvent;
+import github.scarsz.discordsrv.dependencies.jda.api.JDA;
+import github.scarsz.discordsrv.dependencies.jda.api.entities.TextChannel;
+import github.scarsz.discordsrv.util.DiscordUtil;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+
+/**
+ * Gives every island a private Discord thread, which mirrors the island's team chat.
+ * <p>
+ * All the Discord work and the mutable state below are confined to a single worker thread.
+ */
+public class DiscordSRVHook {
+
+    private static final String THREAD_ID_KEY = "discord-thread-id";
+
+    // API events are fired before the change is applied, therefore we wait before looking at the island's state.
+    private static final long STATE_CHANGE_DELAY_MILLIS = 3000L;
+    private static final long RETRY_DELAY_MILLIS = 30000L;
+    private static final long CREATE_FAILURE_DELAY_MILLIS = 300000L;
+    private static final int MAX_ATTEMPTS = 10;
+
+    private static final int MAX_PENDING_MESSAGES = 50;
+    private static final int MAX_MESSAGE_LENGTH = 2000;
+    private static final int MAX_THREAD_NAME_LENGTH = 100;
+
+    // InteractiveChat wraps parts of the message with markers, which are only removed for in-game players.
+    private static final Pattern INTERACTIVE_CHAT_MARKER = Pattern.compile("<(?:cmd|chat)=[0-9a-f-]{36}(?::(.*?):)?>");
+
+    @Nullable
+    private static DiscordSRVHook instance;
+
+    private final SuperiorSkyblockPlugin plugin;
+    private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "SuperiorSkyblock Discord Threads");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private final Map<UUID, String> threadIds = new HashMap<>();
+    private final Map<UUID, Deque<String>> pendingMessages = new HashMap<>();
+    private final Set<UUID> scheduledFlushes = new HashSet<>();
+    private long nextCreateAttempt = 0L;
+
+    public static void register(SuperiorSkyblockPlugin plugin) {
+        // Reloading the plugin unregisters Bukkit listeners, but not DiscordSRV ones.
+        if (instance == null) {
+            instance = new DiscordSRVHook(plugin);
+            DiscordSRV.api.subscribe(instance.new DiscordListener());
+        }
+
+        Bukkit.getPluginManager().registerEvents(instance.new IslandsListener(), plugin);
+    }
+
+    private DiscordSRVHook(SuperiorSkyblockPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    private boolean isEnabled() {
+        return plugin.getSettings().getDiscordThreads().isEnabled();
+    }
+
+    /* TASKS */
+
+    private void schedule(DiscordTask task, long delayMillis) {
+        schedule(task, delayMillis, 1, null);
+    }
+
+    private void schedule(DiscordTask task, long delayMillis, int attempt, @Nullable Runnable onFinish) {
+        worker.schedule(() -> {
+            boolean finished = true;
+            try {
+                task.run();
+            } catch (DiscordThreadsClient.RateLimitedException error) {
+                finished = false;
+                schedule(task, error.getRetryAfterMillis(), attempt, onFinish);
+            } catch (DiscordThreadsClient.ResponseException error) {
+                Log.warn("Discord rejected a request for an island thread: ", error.getMessage());
+            } catch (IOException error) {
+                if (attempt < MAX_ATTEMPTS) {
+                    finished = false;
+                    schedule(task, RETRY_DELAY_MILLIS, attempt + 1, onFinish);
+                } else {
+                    Log.warn("Couldn't reach Discord for an island thread: ", error.getMessage());
+                }
+            } catch (Throwable error) {
+                Log.error(error, "An unexpected error occurred while handling an island Discord thread:");
+            }
+
+            if (finished && onFinish != null)
+                onFinish.run();
+        }, delayMillis, TimeUnit.MILLISECONDS);
+    }
+
+    private static DiscordThreadsClient getClient() throws IOException {
+        JDA jda = DiscordUtil.getJda();
+        if (!DiscordSRV.isReady || jda == null)
+            throw new IOException("DiscordSRV is not connected to Discord.");
+        return new DiscordThreadsClient(jda);
+    }
+
+    /* THREADS */
+
+    @Nullable
+    private String getThreadId(Island island) {
+        // A null value means the thread was deleted, and the persistent data may still hold its old id.
+        if (threadIds.containsKey(island.getUniqueId()) || island.isPersistentDataContainerEmpty())
+            return threadIds.get(island.getUniqueId());
+
+        String threadId = island.getPersistentDataContainer().getOrDefault(THREAD_ID_KEY, PersistentDataType.STRING, null);
+        if (threadId != null)
+            threadIds.put(island.getUniqueId(), threadId);
+
+        return threadId;
+    }
+
+    /**
+     * Get the thread of the island, or create it with all the linked members if it doesn't exist.
+     *
+     * @return null if there is no thread and it cannot be created now.
+     */
+    @Nullable
+    private String getOrCreateThread(DiscordThreadsClient client, Island island) throws IOException {
+        String threadId = getThreadId(island);
+        if (threadId != null)
+            return threadId;
+
+        // Do not flood Discord with requests when the channel or its permissions are not configured correctly.
+        if (System.currentTimeMillis() < nextCreateAttempt)
+            return null;
+
+        String channelId = plugin.getSettings().getDiscordThreads().getChannel();
+        if (channelId == null || channelId.isEmpty()) {
+            TextChannel mainChannel = DiscordSRV.getPlugin().getMainTextChannel();
+            channelId = mainChannel == null ? null : mainChannel.getId();
+        }
+
+        if (channelId == null) {
+            nextCreateAttempt = System.currentTimeMillis() + CREATE_FAILURE_DELAY_MILLIS;
+            Log.warnFromFile("config.yml", "Cannot create island threads, no valid channel was found for discord-threads.");
+            return null;
+        }
+
+        try {
+            threadId = client.createPrivateThread(channelId, getThreadName(island));
+        } catch (DiscordThreadsClient.ResponseException error) {
+            nextCreateAttempt = System.currentTimeMillis() + CREATE_FAILURE_DELAY_MILLIS;
+            throw error;
+        }
+
+        setThreadId(island, threadId);
+
+        for (SuperiorPlayer islandMember : island.getIslandMembers(true)) {
+            UUID memberUUID = islandMember.getUniqueId();
+            schedule(() -> syncMember(island, memberUUID), 0L);
+        }
+
+        return threadId;
+    }
+
+    private void setThreadId(Island island, @Nullable String threadId) {
+        threadIds.put(island.getUniqueId(), threadId);
+
+        BukkitExecutor.ensureMain(() -> {
+            if (threadId == null) {
+                island.getPersistentDataContainer().remove(THREAD_ID_KEY);
+            } else {
+                island.getPersistentDataContainer().put(THREAD_ID_KEY, PersistentDataType.STRING, threadId);
+            }
+            island.savePersistentDataContainer();
+        });
+    }
+
+    private static String getThreadName(Island island) {
+        String islandName = ChatColor.stripColor(island.getName());
+        String threadName = islandName == null || islandName.trim().isEmpty() ?
+                island.getOwner().getName() + "'s Island" : islandName;
+        return truncate(threadName, MAX_THREAD_NAME_LENGTH);
+    }
+
+    private boolean isActive(Island island) {
+        return plugin.getGrid().getIslandByUUID(island.getUniqueId()) != null;
+    }
+
+    /**
+     * Make the player's access to the thread match his current membership in the island.
+     * Looking at the current state makes it safe for tasks to be delayed or executed in a different order.
+     */
+    private void syncMember(Island island, UUID playerUUID) throws IOException {
+        if (!isEnabled() || !isActive(island))
+            return;
+
+        DiscordThreadsClient client = getClient();
+        SuperiorPlayer superiorPlayer = plugin.getPlayers().getSuperiorPlayer(playerUUID);
+        boolean member = island.isMember(superiorPlayer);
+
+        String threadId = member ? getOrCreateThread(client, island) : getThreadId(island);
+        String discordId = getDiscordId(playerUUID);
+        if (threadId == null || discordId == null)
+            return;
+
+        if (member) {
+            client.addMember(threadId, discordId);
+        } else {
+            client.removeMember(threadId, discordId);
+        }
+    }
+
+    /**
+     * Sync a player who was just added to an island, and remind him to link his account if he didn't do so.
+     */
+    private void handleNewMember(Island island, UUID playerUUID) throws IOException {
+        syncMember(island, playerUUID);
+
+        if (!isEnabled() || !isActive(island) || getDiscordId(playerUUID) != null)
+            return;
+
+        SuperiorPlayer superiorPlayer = plugin.getPlayers().getSuperiorPlayer(playerUUID);
+        if (island.isMember(superiorPlayer))
+            BukkitExecutor.sync(() -> Message.DISCORD_LINK_REMINDER.send(superiorPlayer));
+    }
+
+    @Nullable
+    private static String getDiscordId(UUID playerUUID) throws IOException {
+        if (DiscordSRV.getPlugin().getAccountLinkManager() == null)
+            throw new IOException("DiscordSRV didn't load the linked accounts yet.");
+        return DiscordSRV.getPlugin().getAccountLinkManager().getDiscordIdBypassCache(playerUUID);
+    }
+
+    private void closeThread(Island island) throws IOException {
+        // The island may still exist if the disband was aborted after the event was fired.
+        if (isActive(island))
+            return;
+
+        String threadId = getThreadId(island);
+        if (threadId != null)
+            getClient().closeThread(threadId);
+
+        threadIds.remove(island.getUniqueId());
+        pendingMessages.remove(island.getUniqueId());
+    }
+
+    /* MESSAGES */
+
+    private void queueMessage(Island island, String line) {
+        Deque<String> messages = pendingMessages.computeIfAbsent(island.getUniqueId(), uuid -> new ArrayDeque<>());
+
+        if (messages.size() >= MAX_PENDING_MESSAGES)
+            messages.poll();
+
+        messages.add(line);
+
+        scheduleFlush(island);
+    }
+
+    private void scheduleFlush(Island island) {
+        // Messages sent while a flush is waiting for a rate limit are sent together by it.
+        if (scheduledFlushes.add(island.getUniqueId())) {
+            schedule(() -> flushMessages(island), 0L, 1, () -> {
+                scheduledFlushes.remove(island.getUniqueId());
+                pendingMessages.remove(island.getUniqueId());
+            });
+        }
+    }
+
+    private void flushMessages(Island island) throws IOException {
+        Deque<String> messages = pendingMessages.get(island.getUniqueId());
+
+        while (messages != null && !messages.isEmpty() && isActive(island)) {
+            DiscordThreadsClient client = getClient();
+            String threadId = getOrCreateThread(client, island);
+
+            if (threadId == null)
+                return;
+
+            StringBuilder content = new StringBuilder();
+            int linesCount = 0;
+            for (String line : messages) {
+                if (linesCount > 0) {
+                    if (content.length() + 1 + line.length() > MAX_MESSAGE_LENGTH)
+                        break;
+                    content.append('\n');
+                }
+                content.append(line);
+                ++linesCount;
+            }
+
+            try {
+                client.sendMessage(threadId, content.toString());
+            } catch (DiscordThreadsClient.ResponseException error) {
+                if (!error.isUnknownChannel())
+                    throw error;
+                // The thread was deleted on Discord. The next iteration creates a new one.
+                setThreadId(island, null);
+                continue;
+            }
+
+            for (int i = 0; i < linesCount; ++i)
+                messages.poll();
+        }
+    }
+
+    private static String formatMessage(SuperiorPlayer superiorPlayer, String message) {
+        String cleanMessage = ChatColor.stripColor(INTERACTIVE_CHAT_MARKER.matcher(message).replaceAll("$1"));
+        return truncate("**" + DiscordUtil.escapeMarkdown(superiorPlayer.getName()) + "**: " + cleanMessage, MAX_MESSAGE_LENGTH);
+    }
+
+    private static String truncate(String text, int maxLength) {
+        return text.length() <= maxLength ? text : text.substring(0, maxLength);
+    }
+
+    private interface DiscordTask {
+
+        void run() throws IOException;
+
+    }
+
+    private class IslandsListener implements Listener {
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandCreate(IslandCreateEvent e) {
+            onNewMember(e.getIsland(), e.getPlayer());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandJoin(IslandJoinEvent e) {
+            onNewMember(e.getIsland(), e.getPlayer());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandQuit(IslandQuitEvent e) {
+            onMemberRemove(e.getIsland(), e.getPlayer());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandKick(IslandKickEvent e) {
+            onMemberRemove(e.getIsland(), e.getTarget());
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandDisband(IslandDisbandEvent e) {
+            Island island = e.getIsland();
+            if (isEnabled())
+                schedule(() -> closeThread(island), STATE_CHANGE_DELAY_MILLIS);
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onIslandChat(IslandChatEvent e) {
+            if (!isEnabled() || e.getChatState() != ChatStates.TEAM_CHAT)
+                return;
+
+            Island island = e.getIsland();
+            String line = formatMessage(e.getPlayer(), e.getMessage());
+            schedule(() -> queueMessage(island, line), 0L);
+        }
+
+        private void onNewMember(Island island, SuperiorPlayer superiorPlayer) {
+            UUID playerUUID = superiorPlayer.getUniqueId();
+            if (isEnabled())
+                schedule(() -> handleNewMember(island, playerUUID), STATE_CHANGE_DELAY_MILLIS);
+        }
+
+        private void onMemberRemove(Island island, SuperiorPlayer superiorPlayer) {
+            UUID playerUUID = superiorPlayer.getUniqueId();
+            if (isEnabled())
+                schedule(() -> syncMember(island, playerUUID), STATE_CHANGE_DELAY_MILLIS);
+        }
+
+    }
+
+    public class DiscordListener {
+
+        /**
+         * With chat-signing-support, team chat only cancels Paper's chat event. DiscordSRV listens to the legacy
+         * event, which isn't affected by it, and would send the message to the public channel.
+         */
+        @Subscribe
+        public void onGameChat(GameChatMessagePreProcessEvent e) {
+            if (!isEnabled() || e.getPlayer() == null)
+                return;
+
+            SuperiorPlayer superiorPlayer = plugin.getPlayers().getSuperiorPlayer(e.getPlayer());
+            if (superiorPlayer.getChatState() == ChatStates.TEAM_CHAT && superiorPlayer.getIsland() != null)
+                e.setCancelled(true);
+        }
+
+        @Subscribe
+        public void onAccountLink(AccountLinkedEvent e) {
+            if (!isEnabled())
+                return;
+
+            UUID playerUUID = e.getPlayer().getUniqueId();
+            for (Island island : plugin.getPlayers().getSuperiorPlayer(playerUUID).getIslands())
+                schedule(() -> syncMember(island, playerUUID), STATE_CHANGE_DELAY_MILLIS);
+        }
+
+        @Subscribe
+        public void onAccountUnlink(AccountUnlinkedEvent e) {
+            if (!isEnabled())
+                return;
+
+            UUID playerUUID = e.getPlayer().getUniqueId();
+            String discordId = e.getDiscordId();
+            for (Island island : plugin.getPlayers().getSuperiorPlayer(playerUUID).getIslands()) {
+                schedule(() -> {
+                    String threadId = getThreadId(island);
+                    // The account may have been linked again since the event was fired.
+                    if (threadId != null && !discordId.equals(getDiscordId(playerUUID)))
+                        getClient().removeMember(threadId, discordId);
+                }, STATE_CHANGE_DELAY_MILLIS);
+            }
+        }
+
+    }
+
+}

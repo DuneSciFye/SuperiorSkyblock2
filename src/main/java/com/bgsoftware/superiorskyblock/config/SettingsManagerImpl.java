@@ -19,6 +19,7 @@ import com.bgsoftware.superiorskyblock.config.section.DatabaseSection;
 import com.bgsoftware.superiorskyblock.config.section.DefaultContainersSection;
 import com.bgsoftware.superiorskyblock.config.section.DefaultValuesSection;
 import com.bgsoftware.superiorskyblock.config.section.EntityCategoriesSection;
+import com.bgsoftware.superiorskyblock.config.section.DiscordThreadsSection;
 import com.bgsoftware.superiorskyblock.config.section.GlobalSection;
 import com.bgsoftware.superiorskyblock.config.section.InteractablesSection;
 import com.bgsoftware.superiorskyblock.config.section.IslandChestsSection;
@@ -77,6 +78,7 @@ public class SettingsManagerImpl extends Manager implements SettingsManager {
     private final VoidTeleportSection voidTeleport = new VoidTeleportSection();
     private final IslandNamesSection islandNames = new IslandNamesSection();
     private final AFKIntegrationsSection afkIntegrations = new AFKIntegrationsSection();
+    private final DiscordThreadsSection discordThreads = new DiscordThreadsSection();
     private final DefaultContainersSection defaultContainers = new DefaultContainersSection();
     private final IslandChestsSection islandChests = new IslandChestsSection();
     private final IslandPreviewsSection islandPreviews = new IslandPreviewsSection();
@@ -394,6 +396,11 @@ public class SettingsManagerImpl extends Manager implements SettingsManager {
     @Override
     public AFKIntegrations getAFKIntegrations() {
         return this.afkIntegrations;
+    }
+
+    @Override
+    public DiscordThreads getDiscordThreads() {
+        return this.discordThreads;
     }
 
     @Override
@@ -853,6 +860,7 @@ public class SettingsManagerImpl extends Manager implements SettingsManager {
         this.voidTeleport.setContainer(container);
         this.islandNames.setContainer(container);
         this.afkIntegrations.setContainer(container);
+        this.discordThreads.setContainer(container);
         this.defaultContainers.setContainer(container);
         this.islandChests.setContainer(container);
         this.islandPreviews.setContainer(container);

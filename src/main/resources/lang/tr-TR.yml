@@ -347,6 +347,7 @@ DISBAND_SET: '&e&lAda | &7Dağıtma sayın {0} olarak ayarlandı.'
 DISBANDED_ISLAND: '&e&lAda | &7Adanı dağıttın.'
 DISBANDED_ISLAND_OTHER: '&e&lAda | &7{0}''ın adasını dağıttın.'
 DISBANDED_ISLAND_OTHER_NAME: '&e&lAda | &7{0} adasını dağıttın.'
+DISCORD_LINK_REMINDER: '&e&lIsland | &7Your island has its own private Discord thread for team chat! Link your account with &f/discord link &7to join it.'
 ENTER_PVP_ISLAND: '&7&oPVP etkin olan bir adaya ışınlandın. Sonraki 10 saniye boyunca
   PVP''ye karşı dokunulmazsın...'
 EXPELLED_PLAYER: '&e&lAda | &7{0} adadan kovuldu.'

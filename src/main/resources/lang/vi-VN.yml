@@ -333,6 +333,7 @@ DISBAND_SET: '&e&lĐảo | &7Số lượng giải tán của bạn đã được
 DISBANDED_ISLAND: '&e&lĐảo | &7Bạn đã giải tán hòn đảo của bạn.'
 DISBANDED_ISLAND_OTHER: '&e&lĐảo | &7Bạn đã giải tán đảo của {0}.'
 DISBANDED_ISLAND_OTHER_NAME: '&e&lĐảo | &7Bạn đã giải tán đảo {0}.'
+DISCORD_LINK_REMINDER: '&e&lIsland | &7Your island has its own private Discord thread for team chat! Link your account with &f/discord link &7to join it.'
 ENTER_PVP_ISLAND: '&7&oBạn đã được dịch chuyển đến một hòn đảo có bật PVP. Bạn được
   miễn sát thương với PVP trong 10 giây tiếp theo...'
 EXPELLED_PLAYER: '&e&lĐảo | &7{0} đã bị trục xuất khỏi đảo.'

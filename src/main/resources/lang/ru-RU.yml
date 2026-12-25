@@ -307,6 +307,7 @@ DISBAND_SET: '&e&lОстров | &7Ваше количество расформ�
 DISBANDED_ISLAND: '&e&lОстров | &7Вы расформировали свой остров.'
 DISBANDED_ISLAND_OTHER: '&e&lОстров | &7Вы расформировали остров {0}.'
 DISBANDED_ISLAND_OTHER_NAME: '&e&lОстров | &7Вы расформировали остров {0}.'
+DISCORD_LINK_REMINDER: '&e&lIsland | &7Your island has its own private Discord thread for team chat! Link your account with &f/discord link &7to join it.'
 ENTER_PVP_ISLAND: '&7&oВы были телепортированы на остров, где включен PvP. Вы защищены от PvP в течение следующих 10 секунд...'
 EXPELLED_PLAYER: '&e&lОстров | &7{0} был выгнан с острова.'
 FORMAT_QUAD: 'Q'

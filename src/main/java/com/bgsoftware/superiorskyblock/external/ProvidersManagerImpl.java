@@ -530,6 +530,9 @@ public class ProvidersManagerImpl extends Manager implements ProvidersManager {
         if (canRegisterHook("Plan"))
             registerHook("PlanHook");
 
+        if (canRegisterHook("DiscordSRV"))
+            registerHook("DiscordSRVHook");
+
         if (canRegisterHook("CraftEngine")) {
             // We load the hook with an extra delay to let CraftEngine load its data first
             Plugin plugin = Bukkit.getPluginManager().getPlugin("CraftEngine");

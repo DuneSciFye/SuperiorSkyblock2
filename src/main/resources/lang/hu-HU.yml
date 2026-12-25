@@ -308,6 +308,7 @@ DISBAND_SET: '&e&lSziget | &7A szigettörlési lehetőségeid száma {0} érték
 DISBANDED_ISLAND: '&e&lSziget | &7Sikeresen feloszlattad a szigetedet.'
 DISBANDED_ISLAND_OTHER: '&e&lSziget | &7Sikeresen feloszlattad {0} szigetét.'
 DISBANDED_ISLAND_OTHER_NAME: '&e&lSziget | &7Sikeresen feloszlattad a(z) {0} nevű szigetet.'
+DISCORD_LINK_REMINDER: '&e&lIsland | &7Your island has its own private Discord thread for team chat! Link your account with &f/discord link &7to join it.'
 ENTER_PVP_ISLAND: '&7&oEgy PvP-vel rendelkező szigetre teleportáltál. A következő 10 másodpercben PvP védelem alatt állsz...'
 EXPELLED_PLAYER: '&e&lSziget | &7{0} el lett távolítva a szigetről.'
 FORMAT_QUAD: 'Q'

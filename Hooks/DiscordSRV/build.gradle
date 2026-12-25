@@ -1,0 +1,24 @@
+group 'Hooks:DiscordSRV'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(8)
+    }
+}
+
+repositories {
+    maven { url 'https://nexus.scarsz.me/content/groups/public/' }
+}
+
+dependencies {
+    // The published jar already shades its dependencies.
+    compileOnly('com.discordsrv:discordsrv:1.30.5') { transitive = false }
+    compileOnly 'org.spigotmc:v1_8_R3-Taco:latest'
+    compileOnly project(":API")
+    compileOnly rootProject
+}
+
+if (project.hasProperty('hook.compile_discordsrv') &&
+        !Boolean.valueOf(project.findProperty("hook.compile_discordsrv").toString())) {
+    project.tasks.all { task -> task.enabled = false }
+}

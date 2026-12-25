@@ -348,6 +348,12 @@ public interface SettingsManager {
     AFKIntegrations getAFKIntegrations();
 
     /**
+     * All settings related to discord-threads.
+     * Config path: discord-threads
+     */
+    DiscordThreads getDiscordThreads();
+
+    /**
      * Cooldowns of commands for players.
      * Represented by a map with keys as the command labels, and values as pairs
      * containing the cooldown and a bypass permission.
@@ -1434,6 +1440,23 @@ public interface SettingsManager {
          * Config-path: afk-integrations.disable-spawning
          */
         boolean isDisableSpawning();
+
+    }
+
+    interface DiscordThreads {
+
+        /**
+         * Whether each island should have its own private Discord thread or not.
+         * Config-path: discord-threads.enabled
+         */
+        boolean isEnabled();
+
+        /**
+         * The id of the Discord text channel to create the threads in.
+         * When empty, the main text channel of DiscordSRV is used.
+         * Config-path: discord-threads.channel
+         */
+        String getChannel();
 
     }
 

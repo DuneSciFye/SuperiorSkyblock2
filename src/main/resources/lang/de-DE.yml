@@ -358,6 +358,7 @@ DISBAND_SET: '&e&lInsel | &7Deine Auflösungsanzahl wurde auf {0} gesetzt.'
 DISBANDED_ISLAND: '&e&lInsel | &7Du hast deine Insel aufgelöst.'
 DISBANDED_ISLAND_OTHER: '&e&lInsel | &7Du hast die Insel von {0} aufgelöst.'
 DISBANDED_ISLAND_OTHER_NAME: '&e&lInsel | &7Sie haben die Insel {0} aufgelöst.'
+DISCORD_LINK_REMINDER: '&e&lInsel | &7Deine Insel hat einen privaten Discord-Thread für den Teamchat! Verknüpfe dein Konto mit &f/discord link&7, um beizutreten.'
 ENTER_PVP_ISLAND: '&7&oDu wurdest auf eine Insel mit aktiviertem PVP teleportiert.
   Du bist für die nächsten 10 Sekunden immun gegen PVP...'
 EXPELLED_PLAYER: '&e&lInsel | &7{0} wurde von der Insel vertrieben.'
