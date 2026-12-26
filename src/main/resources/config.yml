@@ -643,6 +643,9 @@ discord-threads:
     unlock-world: '> The world **{value}** was unlocked for the island.'
     reset-world: '> **{player}** reset the **{value}** world of the island.'
     rate: '> **{player}** rated the island **{value}** out of 5.'
+    # Death messages are moved from the channel of DiscordSRV to the thread of the player's island.
+    # They are not sent at all if there is no thread. When disabled, DiscordSRV sends them as usual.
+    death: '> {value}'
 
 # A list of commands that should have cooldown.
 # Cooldowns are in milliseconds.

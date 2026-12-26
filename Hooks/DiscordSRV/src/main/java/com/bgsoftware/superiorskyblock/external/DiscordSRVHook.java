@@ -45,9 +45,11 @@ import com.bgsoftware.superiorskyblock.core.threads.BukkitExecutor;
 import com.bgsoftware.superiorskyblock.island.IslandChat;
 import com.bgsoftware.superiorskyblock.player.chat.ChatStates;
 import github.scarsz.discordsrv.DiscordSRV;
+import github.scarsz.discordsrv.api.ListenerPriority;
 import github.scarsz.discordsrv.api.Subscribe;
 import github.scarsz.discordsrv.api.events.AccountLinkedEvent;
 import github.scarsz.discordsrv.api.events.AccountUnlinkedEvent;
+import github.scarsz.discordsrv.api.events.DeathMessagePreProcessEvent;
 import github.scarsz.discordsrv.api.events.GameChatMessagePreProcessEvent;
 import github.scarsz.discordsrv.dependencies.jda.api.JDA;
 import github.scarsz.discordsrv.dependencies.jda.api.entities.TextChannel;
@@ -112,7 +114,7 @@ public class DiscordSRVHook {
     });
 
     private final Map<UUID, String> threadIds = new HashMap<>();
-    private final Map<UUID, Deque<String>> pendingMessages = new HashMap<>();
+    private final Map<UUID, Deque<PendingMessage>> pendingMessages = new HashMap<>();
     private final Set<UUID> scheduledFlushes = new HashSet<>();
     private final Set<String> recentAlerts = ConcurrentHashMap.newKeySet();
     private long nextCreateAttempt = 0L;
@@ -415,12 +417,19 @@ public class DiscordSRVHook {
     /* MESSAGES */
 
     private void queueMessage(Island island, String line) {
-        Deque<String> messages = pendingMessages.computeIfAbsent(island.getUniqueId(), uuid -> new ArrayDeque<>());
+        queueMessage(island, line, true);
+    }
+
+    /**
+     * @param createThread Whether the message is worth creating the thread again if it was deleted on Discord.
+     */
+    private void queueMessage(Island island, String line, boolean createThread) {
+        Deque<PendingMessage> messages = pendingMessages.computeIfAbsent(island.getUniqueId(), uuid -> new ArrayDeque<>());
 
         if (messages.size() >= MAX_PENDING_MESSAGES)
             messages.poll();
 
-        messages.add(line);
+        messages.add(new PendingMessage(line, createThread));
 
         scheduleFlush(island);
     }
@@ -436,7 +445,7 @@ public class DiscordSRVHook {
     }
 
     private void flushMessages(Island island) throws IOException {
-        Deque<String> messages = pendingMessages.get(island.getUniqueId());
+        Deque<PendingMessage> messages = pendingMessages.get(island.getUniqueId());
 
         while (messages != null && !messages.isEmpty() && isActive(island)) {
             DiscordThreadsClient client = getClient();
@@ -447,7 +456,8 @@ public class DiscordSRVHook {
 
             StringBuilder content = new StringBuilder();
             int linesCount = 0;
-            for (String line : messages) {
+            for (PendingMessage message : messages) {
+                String line = message.line;
                 if (linesCount > 0) {
                     if (content.length() + 1 + line.length() > MAX_MESSAGE_LENGTH)
                         break;
@@ -462,8 +472,9 @@ public class DiscordSRVHook {
             } catch (DiscordThreadsClient.ResponseException error) {
                 if (!error.isUnknownChannel())
                     throw error;
-                // The thread was deleted on Discord. The next iteration creates a new one.
+                // The thread was deleted on Discord. The next iteration creates a new one, if there are messages for it.
                 setThreadId(island, null);
+                messages.removeIf(message -> !message.createThread);
                 continue;
             }
 
@@ -616,6 +627,18 @@ public class DiscordSRVHook {
             UUID playerUUID = superiorPlayer.getUniqueId();
             if (isEnabled())
                 schedule(() -> syncMember(island, playerUUID), STATE_CHANGE_DELAY_MILLIS);
+        }
+
+    }
+
+    private static class PendingMessage {
+
+        private final String line;
+        private final boolean createThread;
+
+        PendingMessage(String line, boolean createThread) {
+            this.line = line;
+            this.createThread = createThread;
         }
 
     }
@@ -813,6 +836,32 @@ public class DiscordSRVHook {
             SuperiorPlayer superiorPlayer = plugin.getPlayers().getSuperiorPlayer(e.getPlayer());
             if (superiorPlayer.getChatState() == ChatStates.TEAM_CHAT && superiorPlayer.getIsland() != null)
                 e.setCancelled(true);
+        }
+
+        /**
+         * Move death messages from the public channel to the thread of the player's island.
+         * Other plugins may change the death message, therefore we use the last priority.
+         */
+        @Subscribe(priority = ListenerPriority.MONITOR)
+        public void onDeathMessage(DeathMessagePreProcessEvent e) {
+            if (e.isCancelled() || e.getPlayer() == null || e.getDeathMessage() == null)
+                return;
+
+            SuperiorPlayer superiorPlayer = plugin.getPlayers().getSuperiorPlayer(e.getPlayer());
+            String alert = formatAlert("death", superiorPlayer, null, e.getDeathMessage());
+            if (alert == null)
+                return;
+
+            e.setCancelled(true);
+
+            Island island = superiorPlayer.getIsland();
+            if (island != null) {
+                schedule(() -> {
+                    // Unlike other alerts, deaths never create the thread.
+                    if (getThreadId(island) != null)
+                        queueMessage(island, alert, false);
+                }, 0L);
+            }
         }
 
         @Subscribe
